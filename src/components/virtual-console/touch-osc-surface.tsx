@@ -21,6 +21,7 @@ import {
   computeRelativeFaderValue,
   pointerAngleFromCenter,
 } from "@/lib/fader-rotary-math";
+import { computePageVisibilityOverrides } from "@/lib/layout-pages";
 import type { ToscLocalBinding, ToscNode } from "@/types/virtual-console";
 
 export interface ControlInteractionEvent {
@@ -36,6 +37,7 @@ interface TouchOscSurfaceProps {
   root: ToscNode;
   canvasWidth: number;
   canvasHeight: number;
+  activePageId?: string;
   fitMode?: SurfaceFitMode;
   showBounds?: boolean;
   hapticsEnabled?: boolean;
@@ -89,6 +91,7 @@ export function TouchOscSurface({
   root,
   canvasWidth,
   canvasHeight,
+  activePageId = "all",
   fitMode = "fit",
   showBounds = false,
   hapticsEnabled = true,
@@ -159,6 +162,11 @@ export function TouchOscSurface({
       }, 35 - elapsed);
     }
   };
+
+  const pageVisibilityOverrides = useMemo(() => {
+    if (!activePageId || activePageId === "all") return {};
+    return computePageVisibilityOverrides(root, activePageId);
+  }, [root, activePageId]);
 
   const triggerReleaseFlash = (nodeId: string) => {
     const existing = flashTimersRef.current[nodeId];
@@ -331,6 +339,7 @@ export function TouchOscSurface({
           <RenderToscNode
             node={root}
             state={state}
+            visibilityOverrides={pageVisibilityOverrides}
             activePressIds={activePressIds}
             flashingIds={flashingIds}
             parentButtonActive={false}
@@ -413,6 +422,7 @@ export function TouchOscSurface({
 interface RenderToscNodeProps {
   node: ToscNode;
   state: NodeStateMap;
+  visibilityOverrides: Record<string, boolean>;
   activePressIds: Record<string, boolean>;
   flashingIds: Record<string, boolean>;
   parentButtonActive: boolean;
@@ -427,6 +437,7 @@ interface RenderToscNodeProps {
 function RenderToscNode({
   node,
   state,
+  visibilityOverrides,
   activePressIds,
   flashingIds,
   parentButtonActive,
@@ -437,7 +448,10 @@ function RenderToscNode({
   onFaderChange,
   onEncoderDelta,
 }: RenderToscNodeProps) {
-  const isVisible = state.visibility[node.id] ?? true;
+  const isVisible =
+    node.id in visibilityOverrides
+      ? visibilityOverrides[node.id]
+      : (state.visibility[node.id] ?? true);
   if (!isVisible) return null;
 
   const {
@@ -478,6 +492,7 @@ function RenderToscNode({
             key={child.id}
             node={child}
             state={state}
+            visibilityOverrides={visibilityOverrides}
             activePressIds={activePressIds}
             flashingIds={flashingIds}
             parentButtonActive={childBtnActive}

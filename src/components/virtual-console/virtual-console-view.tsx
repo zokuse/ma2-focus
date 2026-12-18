@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConnectionStatusBanner } from "@/components/virtual-console/connection-status-banner";
+import { LayoutPageNav } from "@/components/virtual-console/layout-page-nav";
 import {
   evaluateControlDispatch,
   MOCK_CONNECTION_PROFILES,
@@ -25,6 +26,7 @@ import {
   flattenLayoutControls,
   type SurfaceFitMode,
 } from "@/lib/console-geometry";
+import { extractLayoutPages } from "@/lib/layout-pages";
 import { MOCK_CONSOLE_LAYOUTS } from "@/lib/mock-console-layout";
 import {
   TouchOscSurface,
@@ -44,6 +46,7 @@ export function VirtualConsoleView() {
   const [selectedLayoutId, setSelectedLayoutId] = useState(
     MOCK_CONSOLE_LAYOUTS[0].id,
   );
+  const [activePageId, setActivePageId] = useState("all");
   const [selectedProfileId, setSelectedProfileId] = useState(
     MOCK_CONNECTION_PROFILES[0].id,
   );
@@ -67,6 +70,11 @@ export function VirtualConsoleView() {
   const activeProfile =
     MOCK_CONNECTION_PROFILES.find((p) => p.id === selectedProfileId) ??
     MOCK_CONNECTION_PROFILES[0];
+
+  const layoutPages = useMemo(
+    () => extractLayoutPages(activeLayout.root),
+    [activeLayout],
+  );
 
   const controlCount = useMemo(
     () =>
@@ -151,7 +159,10 @@ export function VirtualConsoleView() {
           <select
             id="layout-preset-select"
             value={activeLayout.id}
-            onChange={(e) => setSelectedLayoutId(e.target.value)}
+            onChange={(e) => {
+              setSelectedLayoutId(e.target.value);
+              setActivePageId("all");
+            }}
             className="h-9 rounded-lg border border-neutral-700 bg-[#0d0f13] px-3 text-xs font-medium text-neutral-100 focus-visible:outline-2 focus-visible:outline-amber-400"
           >
             {MOCK_CONSOLE_LAYOUTS.map((preset) => (
@@ -257,11 +268,18 @@ export function VirtualConsoleView() {
         onStateChange={setConnectionState}
       />
 
+      <LayoutPageNav
+        pages={layoutPages}
+        activePageId={activePageId}
+        onSelectPage={setActivePageId}
+      />
+
       <TouchOscSurface
         key={activeLayout.id}
         root={activeLayout.root}
         canvasWidth={activeLayout.canvasWidth}
         canvasHeight={activeLayout.canvasHeight}
+        activePageId={activePageId}
         fitMode={fitMode}
         showBounds={showBounds}
         hapticsEnabled={hapticsEnabled}
