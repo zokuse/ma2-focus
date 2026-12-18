@@ -1,16 +1,4 @@
 import { useRef, useState } from "react";
-import {
-  Crosshair,
-  FolderUp,
-  Grid,
-  Move,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Trash2,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
 import { Ma2KeyButton, type Ma2PageId } from "@/components/virtual-console/ma2-widgets";
 import type { Ma2ConsoleController } from "@/components/virtual-console/ma2-pages";
 import {
@@ -110,110 +98,82 @@ export function Ma2LayoutViewPage({
   };
 
   return (
-    <div className="flex h-full flex-col gap-2">
-      {/* Touch-friendly Top Layout & Sync Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#9A6414]/60 bg-[#08080a] p-2">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex h-full flex-col gap-1.5 md:gap-1">
+      {/* Native MA2 Touch Strip: Layouts, Selection Status, Zoom, Modes & Sync */}
+      <div className="flex flex-wrap items-stretch justify-between gap-1.5 md:gap-1">
+        <div className="flex flex-wrap items-stretch gap-1">
           {showfile.layouts.map((lay, idx) => (
-            <button
+            <Ma2KeyButton
               key={lay.id}
-              type="button"
-              onClick={() => setActiveLayoutIdx(idx)}
-              className={`min-h-[38px] rounded-md border px-3 text-xs font-semibold ${
-                idx === activeLayoutIdx
-                  ? "border-amber-400 bg-amber-500/20 text-amber-200"
-                  : "border-neutral-700 bg-neutral-900 text-neutral-300 hover:text-white"
-              }`}
-            >
-              {lay.name}
-            </button>
+              label={lay.name}
+              variant={idx === activeLayoutIdx ? "yellowTab" : "olive"}
+              onPress={() => setActiveLayoutIdx(idx)}
+              className="min-h-[40px] md:min-h-[36px] px-3"
+            />
           ))}
-          <span className="font-mono text-xs font-medium text-amber-300">
+          <div className="flex min-h-[40px] md:min-h-[36px] items-center rounded-[5px] border border-[#9A6414]/60 bg-[#0b0b0b] px-2.5 font-mono text-xs text-[#f59e0b]">
             {selectedFixtureIds.length > 0
-              ? `${selectedFixtureIds.length} terpilih (${selectedFixtureIds
+              ? `${selectedFixtureIds.length} Sel: ${selectedFixtureIds
                   .slice(0, 3)
                   .map(
                     (id) =>
                       fixtures.find((f) => f.id === id)?.name ?? `#${id}`,
                   )
-                  .join(", ")}${selectedFixtureIds.length > 3 ? "…" : ""})`
-              : "Tap / drag kotak pilih fixture"}
-          </span>
+                  .join(", ")}${selectedFixtureIds.length > 3 ? "…" : ""}`
+              : "Tap / drag box to select"}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex items-center rounded-md border border-neutral-700 bg-neutral-900">
-            <button
-              type="button"
-              onClick={() =>
-                setLayoutZoom((z) => Math.max(1, Math.round((z - 0.35) * 100) / 100))
-              }
-              title="Zoom Out Layout"
-              aria-label="Zoom Out"
-              className="inline-flex min-h-[38px] min-w-[36px] items-center justify-center text-neutral-300 hover:text-white disabled:opacity-40"
-              disabled={layoutZoom <= 1}
-            >
-              <ZoomOut className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setLayoutZoom(1)}
-              title="Reset Zoom 100%"
-              className="min-h-[38px] px-1.5 font-mono text-[11px] font-semibold text-neutral-300 hover:text-white"
-            >
-              {Math.round(layoutZoom * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setLayoutZoom((z) =>
-                  Math.min(2.4, Math.round((z + 0.35) * 100) / 100),
-                )
-              }
-              title="Zoom In Layout"
-              aria-label="Zoom In"
-              className="inline-flex min-h-[38px] min-w-[36px] items-center justify-center text-neutral-300 hover:text-white disabled:opacity-40"
-              disabled={layoutZoom >= 2.4}
-            >
-              <ZoomIn className="size-3.5" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setMultiSelect((v) => !v)}
-            className={`min-h-[38px] rounded-md border px-3 text-xs font-semibold ${
-              multiSelect
-                ? "border-amber-400 bg-amber-500/25 text-amber-200"
-                : "border-neutral-700 bg-neutral-900 text-neutral-200 hover:text-white"
-            }`}
-          >
-            + Multi
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setEditRigMode((v) => !v)}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold ${
-              editRigMode
-                ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                : "border-neutral-700 bg-neutral-900 text-neutral-200 hover:text-white"
-            }`}
-          >
-            <Move className="size-3.5" />
-            {editRigMode ? "Selesai Edit" : "Edit Rig"}
-          </button>
-
-          <button
-            type="button"
-            disabled={isSyncing}
-            onClick={onSyncFromTelnet}
+        <div className="flex flex-wrap items-stretch gap-1">
+          <Ma2KeyButton
+            label="-"
+            title="Zoom Out Layout"
+            locked={layoutZoom <= 1}
+            onPress={() =>
+              setLayoutZoom((z) => Math.max(1, Math.round((z - 0.35) * 100) / 100))
+            }
+            className="min-h-[40px] md:min-h-[36px] min-w-[38px]"
+          />
+          <Ma2KeyButton
+            label={`${Math.round(layoutZoom * 100)}%`}
+            title="Reset Zoom 100%"
+            active={layoutZoom > 1}
+            onPress={() => setLayoutZoom(1)}
+            className="min-h-[40px] md:min-h-[36px] min-w-[54px]"
+          />
+          <Ma2KeyButton
+            label="+"
+            title="Zoom In Layout"
+            locked={layoutZoom >= 2.4}
+            onPress={() =>
+              setLayoutZoom((z) =>
+                Math.min(2.4, Math.round((z + 0.35) * 100) / 100),
+              )
+            }
+            className="min-h-[40px] md:min-h-[36px] min-w-[38px]"
+          />
+          <Ma2KeyButton
+            label="+ Multi"
+            active={multiSelect}
+            onPress={() => setMultiSelect((v) => !v)}
+            className="min-h-[40px] md:min-h-[36px] px-2.5"
+          />
+          <Ma2KeyButton
+            label={editRigMode ? "Done Edit" : "Edit Rig"}
+            variant="blue"
+            active={editRigMode}
+            onPress={() => setEditRigMode((v) => !v)}
+            className="min-h-[40px] md:min-h-[36px] px-2.5"
+          />
+          <Ma2KeyButton
+            label={isSyncing ? "Sync..." : "Sync MA2"}
+            variant="olive"
+            active={isSyncing}
+            locked={isSyncing}
             title="Ambil nama Fixture/Group/Preset dari grandMA2 lewat Telnet"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-3 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-60"
-          >
-            <RefreshCw className={`size-3.5 ${isSyncing ? "animate-spin" : ""}`} />
-            {isSyncing ? "Sync..." : "Sync MA2"}
-          </button>
+            onPress={onSyncFromTelnet}
+            className="min-h-[40px] md:min-h-[36px] px-2.5"
+          />
 
           <input
             ref={fileInputRef}
@@ -226,40 +186,36 @@ export function Ma2LayoutViewPage({
               e.currentTarget.value = "";
             }}
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
+          <Ma2KeyButton
+            label="Import XML"
             title="Import Layout / Preset XML hasil Export dari grandMA2"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-neutral-700 bg-neutral-900 px-3 text-xs font-semibold text-neutral-200 hover:bg-neutral-800"
-          >
-            <FolderUp className="size-3.5" />
-            Import XML
-          </button>
+            onPress={() => fileInputRef.current?.click()}
+            className="min-h-[40px] md:min-h-[36px] px-2.5"
+          />
         </div>
       </div>
 
-      {/* Edit Rig Add Bar */}
+      {/* Edit Rig Bar */}
       {editRigMode ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-cyan-950/25 p-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-cyan-200">
-              Drag titik fixture di peta.
+        <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-[5px] border border-[#2563eb] bg-[#0a1c52]/40 p-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-1 font-semibold text-[#fde047]">
+              Drag fixture di peta · Tambah:
             </span>
-            <span className="text-neutral-400">Tambah baris:</span>
             <input
               type="number"
               aria-label="Start Fixture ID"
               value={addStartId}
               onChange={(e) => setAddStartId(Number(e.target.value) || 1)}
-              className="h-9 w-16 rounded border border-neutral-700 bg-black px-2 font-mono text-xs text-white"
+              className="h-9 w-16 rounded-[5px] border border-[#9A6414] bg-[#0b0b0b] px-2 font-mono text-xs text-[#f59e0b]"
             />
-            <span className="text-neutral-400">×</span>
+            <span className="text-[#f59e0b]">×</span>
             <input
               type="number"
               aria-label="Jumlah Fixture"
               value={addCount}
               onChange={(e) => setAddCount(Number(e.target.value) || 1)}
-              className="h-9 w-14 rounded border border-neutral-700 bg-black px-2 font-mono text-xs text-white"
+              className="h-9 w-14 rounded-[5px] border border-[#9A6414] bg-[#0b0b0b] px-2 font-mono text-xs text-[#f59e0b]"
             />
             <input
               type="text"
@@ -267,38 +223,34 @@ export function Ma2LayoutViewPage({
               value={addPrefix}
               onChange={(e) => setAddPrefix(e.target.value)}
               placeholder="Nama"
-              className="h-9 w-24 rounded border border-neutral-700 bg-black px-2 text-xs text-white"
+              className="h-9 w-24 rounded-[5px] border border-[#9A6414] bg-[#0b0b0b] px-2 text-xs text-[#f59e0b]"
             />
-            <button
-              type="button"
-              onClick={handleAddFixtureRow}
-              className="inline-flex h-9 items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/20 px-3 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/30"
-            >
-              <Plus className="size-4" />
-              Tambah
-            </button>
+            <Ma2KeyButton
+              label="+ Tambah"
+              variant="olive"
+              onPress={handleAddFixtureRow}
+              className="h-9 px-3"
+            />
           </div>
           {selectedFixtureIds.length > 0 && activeLayout ? (
-            <button
-              type="button"
-              onClick={() => {
+            <Ma2KeyButton
+              label={`Hapus (${selectedFixtureIds.length})`}
+              variant="red"
+              onPress={() => {
                 onUpdateFixtures(
                   activeLayout.id,
                   fixtures.filter((f) => !selectedSet.has(f.id)),
                 );
                 onSetSelectedFixtureIds([]);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-red-500/50 bg-red-950/50 px-3 text-xs font-semibold text-red-200 hover:bg-red-900/60"
-            >
-              <Trash2 className="size-4" />
-              Hapus ({selectedFixtureIds.length})
-            </button>
+              className="h-9 px-3"
+            />
           ) : null}
         </div>
       ) : null}
 
-      {/* Interactive 2D Stage Map (zoomable & pannable so 54+ fixture names stay readable) */}
-      <div className="relative min-h-[380px] md:min-h-0 flex-1 overflow-auto rounded-lg border border-[#9A6414] bg-[#050507]">
+      {/* Interactive 2D Stage Map */}
+      <div className="relative min-h-[380px] md:min-h-0 flex-1 overflow-auto rounded-[5px] border border-[#9A6414] bg-[#050507]">
       <div
         ref={canvasRef}
         onPointerDown={(e) => {
@@ -420,18 +372,18 @@ export function Ma2LayoutViewPage({
                 }
               }}
               style={{ left: `${fix.x}%`, top: `${fix.y}%` }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[72px] sm:min-w-[84px] max-w-[118px] min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg border px-2 py-1 transition-transform ${
+              className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[74px] sm:min-w-[86px] max-w-[120px] min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-[5px] border px-2 py-1 transition-transform ${
                 isSelected
-                  ? "z-20 scale-105 border-[#fde047] bg-[#facc15]/25 text-[#fde047] shadow-[0_0_14px_rgba(250,204,21,0.5)]"
-                  : "z-10 border-[#9A6414]/85 bg-[#0c0c10]/95 text-neutral-100 hover:border-amber-400"
-              } ${editRigMode ? "cursor-move border-cyan-400/80" : "cursor-pointer"}`}
+                  ? "z-20 scale-105 border-[#fde047] bg-[#573806] text-[#fde047] shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                  : "z-10 border-[#9A6414] bg-[#0e0e0e] text-[#f59e0b] hover:bg-[#1a160c]"
+              } ${editRigMode ? "cursor-move border-[#2563eb]" : "cursor-pointer"}`}
             >
-              <span className="flex items-center gap-1 font-mono text-[9px] sm:text-[10px] leading-none text-neutral-400">
+              <span className="flex items-center gap-1 font-mono text-[9px] sm:text-[10px] leading-none opacity-80">
                 <span
                   className={`h-2 w-2 rounded-full border ${
                     isSelected
-                      ? "border-white bg-[#facc15]"
-                      : "border-amber-400/80 bg-amber-500/40"
+                      ? "border-[#fde047] bg-[#facc15]"
+                      : "border-[#9A6414] bg-[#9A6414]/40"
                   }`}
                 />
                 {fix.kind === "channel" ? `Ch ${fix.id}` : `#${fix.id}`}
@@ -563,88 +515,67 @@ export function Ma2PosPresetsPage({
   const visiblePresets = showfile.positionPresets.slice(startIdx, startIdx + 40);
 
   return (
-    <div className="flex h-full flex-col gap-2">
-      {/* Touch-friendly Pool Action Mode & Range Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#9A6414]/60 bg-[#08080a] p-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-xs font-bold text-[#f59e0b]">
-            POSITION POOL
-          </span>
+    <div className="flex h-full flex-col gap-1.5 md:gap-1">
+      {/* Native MA2 Touch Strip: Action Modes, Range Pages & Navigation */}
+      <div className="flex flex-wrap items-stretch justify-between gap-1.5 md:gap-1">
+        <div className="flex flex-wrap items-stretch gap-1">
           {(
             [
-              { id: "recall", label: "Recall", activeCls: "border-amber-400 bg-amber-500/20 text-amber-200" },
-              { id: "store", label: "Store", activeCls: "border-emerald-400 bg-emerald-500/25 text-emerald-200" },
-              { id: "update", label: "Update", activeCls: "border-cyan-400 bg-cyan-500/20 text-cyan-200" },
-              { id: "label", label: "Label", activeCls: "border-purple-400 bg-purple-500/20 text-purple-200" },
-              { id: "delete", label: "Delete", activeCls: "border-red-400 bg-red-900/50 text-red-200" },
+              { id: "recall", label: "Recall", variant: "dark" },
+              { id: "store", label: "Store", variant: "olive" },
+              { id: "update", label: "Update", variant: "olive" },
+              { id: "label", label: "Label", variant: "blue" },
+              { id: "delete", label: "Delete", variant: "red" },
             ] as const
           ).map((m) => (
-            <button
+            <Ma2KeyButton
               key={m.id}
-              type="button"
-              onClick={() => setPoolMode(m.id)}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold ${
-                poolMode === m.id
-                  ? m.activeCls
-                  : "border-neutral-700 bg-neutral-900 text-neutral-200 hover:text-white"
-              }`}
-            >
-              {m.id === "label" ? <Pencil className="size-3.5" /> : null}
-              {m.label}
-            </button>
+              label={m.label}
+              variant={m.variant}
+              active={poolMode === m.id}
+              onPress={() => setPoolMode(m.id)}
+              className="min-h-[40px] md:min-h-[36px] px-3"
+            />
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-stretch gap-1">
           {([0, 1, 2] as const).map((p) => (
-            <button
+            <Ma2KeyButton
               key={p}
-              type="button"
-              onClick={() => setRangePage(p)}
-              className={`min-h-[38px] rounded-md border px-2.5 font-mono text-xs font-semibold ${
-                rangePage === p
-                  ? "border-amber-400 bg-amber-500/20 text-amber-200"
-                  : "border-neutral-700 bg-neutral-900 text-neutral-300 hover:text-white"
-              }`}
-            >
-              2.{p * 40 + 1}–{(p + 1) * 40}
-            </button>
+              label={`2.${p * 40 + 1}–${(p + 1) * 40}`}
+              variant={rangePage === p ? "yellowTab" : "dark"}
+              onPress={() => setRangePage(p)}
+              className="min-h-[40px] md:min-h-[36px] px-2.5"
+            />
           ))}
-
-          <button
-            type="button"
-            disabled={isSyncing}
-            onClick={onSyncFromTelnet}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-3 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/50"
-          >
-            <RefreshCw className={`size-3.5 ${isSyncing ? "animate-spin" : ""}`} />
-            Sync MA2
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectPage("layout-view")}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-neutral-700 bg-neutral-900 px-3 text-xs font-semibold text-neutral-200 hover:text-white"
-          >
-            <Grid className="size-3.5" />
-            Layout ({selectedFixtureIds.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectPage("pos-maker")}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-neutral-700 bg-neutral-900 px-3 text-xs font-semibold text-amber-200 hover:bg-neutral-800"
-          >
-            <Crosshair className="size-3.5" />
-            Pos Maker
-          </button>
+          <Ma2KeyButton
+            label={isSyncing ? "Sync..." : "Sync MA2"}
+            variant="olive"
+            active={isSyncing}
+            locked={isSyncing}
+            onPress={onSyncFromTelnet}
+            className="min-h-[40px] md:min-h-[36px] px-2.5"
+          />
+          <Ma2KeyButton
+            label={`Layout (${selectedFixtureIds.length})`}
+            onPress={() => onSelectPage("layout-view")}
+            className="min-h-[40px] md:min-h-[36px] px-2.5"
+          />
+          <Ma2KeyButton
+            label="Pos Maker →"
+            variant="olive"
+            onPress={() => onSelectPage("pos-maker")}
+            className="min-h-[40px] md:min-h-[36px] px-2.5"
+          />
         </div>
       </div>
 
-      {/* Mode Hint Banner when Store/Update/Delete active */}
+      {/* Mode Hint Banner when Store/Update/Label/Delete active */}
       {poolMode !== "recall" ? (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+        <div className="rounded-[5px] border border-[#f59e0b] bg-[#2a1d04] px-3 py-1.5 text-xs text-[#fde047]">
           {poolMode === "store"
-            ? "Mode STORE aktif — Ketuk slot preset di bawah untuk menyimpan posisi (slot terisi akan memunculkan popup Overwrite / Merge / Remove)."
+            ? "Mode STORE aktif — Ketuk slot preset di bawah untuk menyimpan posisi (slot terisi memunculkan Overwrite / Merge / Remove)."
             : poolMode === "update"
               ? "Mode UPDATE aktif — Ketuk preset posisi yang ingin diperbarui."
               : poolMode === "label"
@@ -653,18 +584,21 @@ export function Ma2PosPresetsPage({
         </div>
       ) : null}
 
-      {/* Responsive Preset Pool Grid: 3 cols on HP, 5 cols on iPad portrait, 8 cols on iPad landscape/desktop */}
-      <div className="grid flex-1 grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-1.5">
+      {/* Native MA2 Position Pool Grid */}
+      <div className="grid flex-1 grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 md:grid-rows-5 gap-1.5 md:gap-1">
         {visiblePresets.map((preset) => {
           const isActive = activePresetId === preset.id;
           const displayName = preset.occupied
             ? preset.name
             : preset.name || "Empty";
+          const subText = `2.${String(preset.id).padStart(2, "0")}${
+            preset.occupied && preset.mode ? ` · ${preset.mode[0]}` : ""
+          }`;
           return (
             <Ma2KeyButton
               key={preset.id}
               label={displayName}
-              subLabel={`2.${String(preset.id).padStart(2, "0")}${preset.mode ? ` · ${preset.mode[0]}` : ""}`}
+              subLabel={subText}
               variant={preset.occupied ? "olive" : "dark"}
               active={isActive}
               locked={ctrl.locked}
@@ -680,29 +614,12 @@ export function Ma2PosPresetsPage({
                   setPoolMode("recall");
                 }
               }}
-              className={`relative min-h-[64px] md:min-h-0 justify-between p-2 ${
-                !preset.occupied ? "opacity-55 hover:opacity-95" : ""
+              className={`min-h-[56px] md:min-h-0 ${
+                !preset.occupied
+                  ? "border-[#9A6414]/45 text-[#9A6414]/70"
+                  : ""
               }`}
-            >
-              <div className="flex w-full items-center justify-between text-[10px] leading-none">
-                <span className="font-mono font-semibold text-amber-300/90">
-                  2.{String(preset.id).padStart(2, "0")}
-                </span>
-                {preset.occupied ? (
-                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                    {preset.mode ? preset.mode[0] : "S"}
-                  </span>
-                ) : null}
-              </div>
-              <span
-                className={`line-clamp-2 text-center text-xs sm:text-[13px] font-semibold leading-tight ${
-                  preset.occupied ? "" : "text-neutral-500"
-                }`}
-              >
-                {displayName}
-              </span>
-              <span className="h-0.5 w-full rounded-full bg-amber-500/30" />
-            </Ma2KeyButton>
+            />
           );
         })}
       </div>
