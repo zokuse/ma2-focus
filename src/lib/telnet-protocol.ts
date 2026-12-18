@@ -49,6 +49,7 @@ export function stripTelnetIac(buffer: Buffer): string {
   return Buffer.from(bytes).toString("utf8");
 }
 
+// eslint-disable-next-line no-control-regex
 const ANSI_REGEX = /\x1b\[[0-9;?]*[A-Za-z]/g;
 const PROMPT_REGEX = /(?:^|\n)([^\r\n]*\[[^\]]+\]>)\s*$/;
 const LOGIN_PROMPT_REGEX = /Please login\s*!/i;

@@ -1,0 +1,858 @@
+{
+  "repo": "gw-ingin-bikin-web-based-grandma2-virtual-similar",
+  "generatedForCommit": "a5675150b14d564b254352e141dcab099e277bb0",
+  "files": [
+    {
+      "path": ".agents/skills/build-feature/SKILL.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 3488
+    },
+    {
+      "path": ".agents/skills/create-variant/SKILL.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 1884
+    },
+    {
+      "path": ".agents/skills/dev-database/SKILL.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 2476
+    },
+    {
+      "path": ".agents/skills/starter-setup/SKILL.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 2376
+    },
+    {
+      "path": ".bikinpakeaiignore",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 265
+    },
+    {
+      "path": ".claude/skills/bikinpakeai/SKILL.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 28973
+    },
+    {
+      "path": ".codex/config.toml",
+      "reason": "needs_summary",
+      "language": "toml",
+      "size": 273
+    },
+    {
+      "path": ".codex/skills/bikinpakeai/SKILL.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 28973
+    },
+    {
+      "path": ".cursor/mcp.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 84
+    },
+    {
+      "path": ".cursor/rules/starter.mdc",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 342
+    },
+    {
+      "path": ".cursor/skills/bikinpakeai/SKILL.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 28973
+    },
+    {
+      "path": ".dockerignore",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 610
+    },
+    {
+      "path": ".github/copilot-instructions.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 307
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "reason": "needs_summary",
+      "language": "yaml",
+      "size": 661
+    },
+    {
+      "path": ".gitignore",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 252
+    },
+    {
+      "path": ".mcp.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 100
+    },
+    {
+      "path": ".nvmrc",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 3
+    },
+    {
+      "path": ".prettierignore",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 121
+    },
+    {
+      "path": ".prettierrc.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 63
+    },
+    {
+      "path": ".vscode/mcp.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 97
+    },
+    {
+      "path": "agent.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 787
+    },
+    {
+      "path": "AGENTS.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 38064
+    },
+    {
+      "path": "CLAUDE.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 260
+    },
+    {
+      "path": "components.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 451
+    },
+    {
+      "path": "compose.dev.yaml",
+      "reason": "needs_summary",
+      "language": "yaml",
+      "size": 744
+    },
+    {
+      "path": "compose.test.yaml",
+      "reason": "needs_summary",
+      "language": "yaml",
+      "size": 521
+    },
+    {
+      "path": "Dockerfile",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 2619
+    },
+    {
+      "path": "docs/ai-workflow.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 4637
+    },
+    {
+      "path": "docs/architecture.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 5790
+    },
+    {
+      "path": "docs/backend.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 9789
+    },
+    {
+      "path": "docs/deployment.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 4205
+    },
+    {
+      "path": "docs/derivatives.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 2270
+    },
+    {
+      "path": "docs/local-development.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 3648
+    },
+    {
+      "path": "docs/prompts.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 1691
+    },
+    {
+      "path": "docs/variant.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 1220
+    },
+    {
+      "path": "drizzle/0000_auth.sql",
+      "reason": "needs_summary",
+      "language": "sql",
+      "size": 2242
+    },
+    {
+      "path": "drizzle/0001_notes.sql",
+      "reason": "needs_summary",
+      "language": "sql",
+      "size": 638
+    },
+    {
+      "path": "drizzle/0002_roles.sql",
+      "reason": "needs_summary",
+      "language": "sql",
+      "size": 376
+    },
+    {
+      "path": "drizzle/meta/0000_snapshot.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 9349
+    },
+    {
+      "path": "drizzle/meta/0001_snapshot.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 11759
+    },
+    {
+      "path": "drizzle/meta/0002_snapshot.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 12557
+    },
+    {
+      "path": "drizzle/meta/_journal.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 465
+    },
+    {
+      "path": "drizzle.config.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 378
+    },
+    {
+      "path": "e2e/auth.spec.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 4137
+    },
+    {
+      "path": "e2e/notes.spec.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 7835
+    },
+    {
+      "path": "e2e/roles.spec.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 5318
+    },
+    {
+      "path": "eslint.config.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 374
+    },
+    {
+      "path": "LICENSE",
+      "reason": "needs_summary",
+      "language": null,
+      "size": 1083
+    },
+    {
+      "path": "next-env.d.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 288
+    },
+    {
+      "path": "next.config.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 352
+    },
+    {
+      "path": "package-lock.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 362957
+    },
+    {
+      "path": "package.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 2057
+    },
+    {
+      "path": "playwright.config.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1024
+    },
+    {
+      "path": "postcss.config.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 83
+    },
+    {
+      "path": "README.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 9627
+    },
+    {
+      "path": "scripts/create-variant.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 5176
+    },
+    {
+      "path": "scripts/database.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2440
+    },
+    {
+      "path": "scripts/doctor.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2671
+    },
+    {
+      "path": "scripts/lib.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 3673
+    },
+    {
+      "path": "scripts/migrate.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 868
+    },
+    {
+      "path": "scripts/postgres.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 1796
+    },
+    {
+      "path": "scripts/prepare.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 286
+    },
+    {
+      "path": "scripts/set-role.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2210
+    },
+    {
+      "path": "scripts/setup.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 591
+    },
+    {
+      "path": "scripts/test-setup.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 4396
+    },
+    {
+      "path": "scripts/test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 3439
+    },
+    {
+      "path": "src/app/(auth)/layout.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 662
+    },
+    {
+      "path": "src/app/(auth)/sign-in/page.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 225
+    },
+    {
+      "path": "src/app/(auth)/sign-up/page.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 235
+    },
+    {
+      "path": "src/app/(protected)/admin/page.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2616
+    },
+    {
+      "path": "src/app/(protected)/app/page.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 3284
+    },
+    {
+      "path": "src/app/(protected)/console/page.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 357
+    },
+    {
+      "path": "src/app/(protected)/layout.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 729
+    },
+    {
+      "path": "src/app/api/admin/notes/route.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 627
+    },
+    {
+      "path": "src/app/api/admin/notes/[id]/route.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 758
+    },
+    {
+      "path": "src/app/api/auth/[...all]/route.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 176
+    },
+    {
+      "path": "src/app/api/notes/route.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 861
+    },
+    {
+      "path": "src/app/api/notes/[id]/route.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1421
+    },
+    {
+      "path": "src/app/error.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 585
+    },
+    {
+      "path": "src/app/globals.css",
+      "reason": "needs_summary",
+      "language": "css",
+      "size": 2039
+    },
+    {
+      "path": "src/app/layout.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 827
+    },
+    {
+      "path": "src/app/loading.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 203
+    },
+    {
+      "path": "src/app/not-found.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 564
+    },
+    {
+      "path": "src/app/page.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 823
+    },
+    {
+      "path": "src/components/auth-form.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 5349
+    },
+    {
+      "path": "src/components/brand.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 753
+    },
+    {
+      "path": "src/components/copy-prompt.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1059
+    },
+    {
+      "path": "src/components/providers.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 207
+    },
+    {
+      "path": "src/components/sign-out-button.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1138
+    },
+    {
+      "path": "src/components/starter-intro.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 6780
+    },
+    {
+      "path": "src/components/ui/button.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2392
+    },
+    {
+      "path": "src/components/ui/card.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1990
+    },
+    {
+      "path": "src/components/ui/input.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 957
+    },
+    {
+      "path": "src/components/ui/label.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 603
+    },
+    {
+      "path": "src/components/virtual-console/connection-status-banner.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 4980
+    },
+    {
+      "path": "src/components/virtual-console/execution-log-panel.tsx",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 17622
+    },
+    {
+      "path": "src/components/virtual-console/layout-page-nav.tsx",
+      "reason": "changed",
+      "language": "typescript",
+      "size": 4938
+    },
+    {
+      "path": "src/components/virtual-console/touch-osc-surface.tsx",
+      "reason": "changed",
+      "language": "typescript",
+      "size": 37498
+    },
+    {
+      "path": "src/components/virtual-console/virtual-console-view.tsx",
+      "reason": "changed",
+      "language": "typescript",
+      "size": 12304
+    },
+    {
+      "path": "src/config/site.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 261
+    },
+    {
+      "path": "src/db/index.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 816
+    },
+    {
+      "path": "src/db/schema/account.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1057
+    },
+    {
+      "path": "src/db/schema/index.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 230
+    },
+    {
+      "path": "src/db/schema/notes.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 825
+    },
+    {
+      "path": "src/db/schema/session.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 904
+    },
+    {
+      "path": "src/db/schema/user.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 856
+    },
+    {
+      "path": "src/db/schema/verification.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 639
+    },
+    {
+      "path": "src/lib/api.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 3636
+    },
+    {
+      "path": "src/lib/auth-client.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 523
+    },
+    {
+      "path": "src/lib/auth.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1365
+    },
+    {
+      "path": "src/lib/button-feedback.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2559
+    },
+    {
+      "path": "src/lib/connection-status.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 3249
+    },
+    {
+      "path": "src/lib/console-geometry.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2959
+    },
+    {
+      "path": "src/lib/env.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1059
+    },
+    {
+      "path": "src/lib/execution-stats.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2354
+    },
+    {
+      "path": "src/lib/fader-rotary-math.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2027
+    },
+    {
+      "path": "src/lib/layout-pages.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2134
+    },
+    {
+      "path": "src/lib/mock-console-layout.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 42621
+    },
+    {
+      "path": "src/lib/mock-telnet-dispatcher.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 3142
+    },
+    {
+      "path": "src/lib/permissions.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1499
+    },
+    {
+      "path": "src/lib/plain-error-messages.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 3298
+    },
+    {
+      "path": "src/lib/pointer-input.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2077
+    },
+    {
+      "path": "src/lib/session.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1229
+    },
+    {
+      "path": "src/lib/utils.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 91
+    },
+    {
+      "path": "src/services/notes.service.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 2846
+    },
+    {
+      "path": "src/types/virtual-console.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 1756
+    },
+    {
+      "path": "src/validators/notes.ts",
+      "reason": "needs_summary",
+      "language": "typescript",
+      "size": 897
+    },
+    {
+      "path": "starter.config.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 179
+    },
+    {
+      "path": "tests/button-feedback.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 1979
+    },
+    {
+      "path": "tests/connection-status.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 1545
+    },
+    {
+      "path": "tests/console-geometry.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2161
+    },
+    {
+      "path": "tests/database.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2921
+    },
+    {
+      "path": "tests/execution-stats.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2440
+    },
+    {
+      "path": "tests/fader-rotary-math.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2431
+    },
+    {
+      "path": "tests/layout-pages.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 1417
+    },
+    {
+      "path": "tests/mock-telnet-dispatcher.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 2298
+    },
+    {
+      "path": "tests/plain-error-messages.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 1620
+    },
+    {
+      "path": "tests/pointer-input.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 1597
+    },
+    {
+      "path": "tests/setup.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 4487
+    },
+    {
+      "path": "tests/variant.test.mjs",
+      "reason": "needs_summary",
+      "language": "javascript",
+      "size": 4242
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "reason": "needs_summary",
+      "language": "markdown",
+      "size": 461
+    },
+    {
+      "path": "tsconfig.json",
+      "reason": "needs_summary",
+      "language": "json",
+      "size": 618
+    }
+  ]
+}

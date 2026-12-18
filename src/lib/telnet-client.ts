@@ -1,5 +1,5 @@
 import net from "node:net";
-import { parseMa2TelnetOutput, stripTelnetIac } from "./telnet-protocol";
+import { parseMa2TelnetOutput, stripTelnetIac } from "./telnet-protocol.ts";
 
 export type RealTelnetState =
   | "connected"

@@ -1,11 +1,7 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import {
   CornerDownLeft,
   Delete,
-  LogIn,
   Maximize2,
   Minimize2,
   PlugZap,
@@ -16,26 +12,40 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import type {
-  ConsoleTransportMode,
-  RealTelnetConfig,
-} from "@/components/virtual-console/connection-status-banner";
-import type { ExecutionLogEntry } from "@/components/virtual-console/execution-log-panel";
 import { Ma2FullSurface } from "@/components/virtual-console/ma2-full-surface";
 import {
   MOCK_CONNECTION_PROFILES,
   type TelnetConnectionState,
 } from "@/lib/connection-status";
 import { dispatchMockTelnetCommand } from "@/lib/mock-telnet-dispatcher";
-import { translateTelnetErrorToPlainLanguage } from "@/lib/plain-error-messages";
+import {
+  translateTelnetErrorToPlainLanguage,
+  type PlainLanguageError,
+} from "@/lib/plain-error-messages";
 
-interface VirtualConsoleViewProps {
-  showDashboardLink?: boolean;
+type ConsoleTransportMode = "simulasi" | "real";
+
+interface RealTelnetConfig {
+  host: string;
+  port: number;
+  username: string;
+  password: string;
 }
 
-export function VirtualConsoleView({
-  showDashboardLink = false,
-}: VirtualConsoleViewProps) {
+interface ExecutionLogEntry {
+  id: number;
+  time: string;
+  controlName: string;
+  command: string;
+  replyLine: string;
+  errorMessage?: string;
+  plainError?: PlainLanguageError;
+  status: "EXECUTED" | "BLOCKED" | "ERROR" | "UNMAPPED";
+  latencyMs: number;
+  prompt: string;
+}
+
+export function VirtualConsoleView() {
   const [transportMode, setTransportMode] =
     useState<ConsoleTransportMode>("simulasi");
   const [mockConnectionState] =
@@ -269,9 +279,8 @@ export function VirtualConsoleView({
       ref={stageRef}
       className="relative flex min-h-screen w-full flex-col bg-black text-neutral-100"
     >
-      {/* Ultra-slim single top bar */}
+      {/* Slim single top utility bar */}
       <header className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-neutral-900 bg-[#07080a] px-2.5 text-xs">
-        {/* Left: Compact Telnet status button */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -297,15 +306,6 @@ export function VirtualConsoleView({
                 : "Simulasi"}
             </span>
           </button>
-
-          {showDashboardLink ? (
-            <Link
-              href="/app"
-              className="text-[11px] text-neutral-400 hover:text-white"
-            >
-              Dashboard
-            </Link>
-          ) : null}
         </div>
 
         {/* Center: Live Command Buffer or Last Reply */}
@@ -366,7 +366,7 @@ export function VirtualConsoleView({
           ) : null}
         </div>
 
-        {/* Right: 3 clean actions (Log, Fullscreen, Login) */}
+        {/* Right: Cmd & Fullscreen */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -393,14 +393,6 @@ export function VirtualConsoleView({
               <Maximize2 className="size-3" />
             )}
           </button>
-
-          <Link
-            href="/sign-in"
-            className="inline-flex h-6 items-center gap-1 rounded border border-neutral-800 bg-neutral-900/70 px-2 text-[11px] text-neutral-200 hover:border-amber-500/40 hover:text-amber-200"
-          >
-            <LogIn className="size-3" />
-            <span>Login</span>
-          </Link>
         </div>
       </header>
 
