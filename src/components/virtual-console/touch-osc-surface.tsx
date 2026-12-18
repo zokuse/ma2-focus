@@ -13,6 +13,14 @@ import {
   computeSurfaceScale,
   type SurfaceFitMode,
 } from "@/lib/console-geometry";
+import {
+  clamp01,
+  computeAbsoluteFaderValue,
+  computeCenteredFillBounds,
+  computeEncoderAngleDelta,
+  computeRelativeFaderValue,
+  pointerAngleFromCenter,
+} from "@/lib/fader-rotary-math";
 import type { ToscLocalBinding, ToscNode } from "@/types/virtual-console";
 
 export interface ControlInteractionEvent {
@@ -92,6 +100,9 @@ export function TouchOscSurface({
   const flashTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {},
   );
+  const throttleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDispatchRef = useRef<ControlInteractionEvent | null>(null);
+  const lastDispatchAtRef = useRef(0);
   const [viewport, setViewport] = useState({ width: 1024, height: 640 });
   const [state, setState] = useState<NodeStateMap>(() =>
     buildInitialState(root),
@@ -107,8 +118,47 @@ export function TouchOscSurface({
       for (const timer of Object.values(timers)) {
         clearTimeout(timer);
       }
+      if (throttleTimerRef.current) {
+        clearTimeout(throttleTimerRef.current);
+      }
     };
   }, []);
+
+  const dispatchCoalesced = (ev: ControlInteractionEvent, flush = false) => {
+    if (!onControlInteract) return;
+    if (flush) {
+      if (throttleTimerRef.current) {
+        clearTimeout(throttleTimerRef.current);
+        throttleTimerRef.current = null;
+      }
+      pendingDispatchRef.current = null;
+      lastDispatchAtRef.current = performance.now();
+      onControlInteract(ev);
+      return;
+    }
+
+    const now = performance.now();
+    const elapsed = now - lastDispatchAtRef.current;
+    if (elapsed >= 35) {
+      lastDispatchAtRef.current = now;
+      pendingDispatchRef.current = null;
+      onControlInteract(ev);
+      return;
+    }
+
+    pendingDispatchRef.current = ev;
+    if (!throttleTimerRef.current) {
+      throttleTimerRef.current = setTimeout(() => {
+        throttleTimerRef.current = null;
+        if (pendingDispatchRef.current) {
+          const latest = pendingDispatchRef.current;
+          pendingDispatchRef.current = null;
+          lastDispatchAtRef.current = performance.now();
+          onControlInteract(latest);
+        }
+      }, 35 - elapsed);
+    }
+  };
 
   const triggerReleaseFlash = (nodeId: string) => {
     const existing = flashTimersRef.current[nodeId];
@@ -188,8 +238,8 @@ export function TouchOscSurface({
     });
   };
 
-  const handleFaderChange = (node: ToscNode, nextVal: number) => {
-    const clamped = Math.max(0, Math.min(1, nextVal));
+  const handleFaderChange = (node: ToscNode, nextVal: number, flush = false) => {
+    const clamped = clamp01(nextVal);
     const pct = Math.round(clamped * 100);
 
     setState((prev) => {
@@ -207,21 +257,28 @@ export function TouchOscSurface({
       };
     });
 
-    onControlInteract?.({
-      nodeId: node.id,
-      controlName: node.properties.name,
-      controlType: node.type,
-      action: "fader",
-      value: pct,
-      telnetCommand: formatTelnetTemplate(node.telnetPreview?.change, {
+    dispatchCoalesced(
+      {
+        nodeId: node.id,
+        controlName: node.properties.name,
+        controlType: node.type,
+        action: "fader",
         value: pct,
-      }),
-    });
+        telnetCommand: formatTelnetTemplate(node.telnetPreview?.change, {
+          value: pct,
+        }),
+      },
+      flush,
+    );
   };
 
-  const handleEncoderDelta = (node: ToscNode, deltaNorm: number) => {
+  const handleEncoderDelta = (
+    node: ToscNode,
+    deltaNorm: number,
+    flush = false,
+  ) => {
     const current = state.values[node.id] ?? 0;
-    const nextVal = Math.max(0, Math.min(1, current + deltaNorm));
+    const nextVal = clamp01(current + deltaNorm);
     const pct = Math.round(nextVal * 100);
     const stepDelta = Number((deltaNorm * 10).toFixed(2));
 
@@ -234,16 +291,19 @@ export function TouchOscSurface({
       },
     }));
 
-    onControlInteract?.({
-      nodeId: node.id,
-      controlName: node.properties.name,
-      controlType: node.type,
-      action: "encoder",
-      value: pct,
-      telnetCommand: formatTelnetTemplate(node.telnetPreview?.change, {
-        delta: stepDelta,
-      }),
-    });
+    dispatchCoalesced(
+      {
+        nodeId: node.id,
+        controlName: node.properties.name,
+        controlType: node.type,
+        action: "encoder",
+        value: pct,
+        telnetCommand: formatTelnetTemplate(node.telnetPreview?.change, {
+          delta: stepDelta,
+        }),
+      },
+      flush,
+    );
   };
 
   return (
@@ -337,11 +397,11 @@ export function TouchOscSurface({
                 });
               }
             }}
-            onFaderChange={(node, val) => {
-              if (!locked) handleFaderChange(node, val);
+            onFaderChange={(node, val, flush) => {
+              if (!locked) handleFaderChange(node, val, flush);
             }}
-            onEncoderDelta={(node, delta) => {
-              if (!locked) handleEncoderDelta(node, delta);
+            onEncoderDelta={(node, delta, flush) => {
+              if (!locked) handleEncoderDelta(node, delta, flush);
             }}
           />
         </div>
@@ -360,8 +420,8 @@ interface RenderToscNodeProps {
   locked: boolean;
   onButtonPress: (node: ToscNode) => void;
   onButtonRelease: (node: ToscNode) => void;
-  onFaderChange: (node: ToscNode, val: number) => void;
-  onEncoderDelta: (node: ToscNode, delta: number) => void;
+  onFaderChange: (node: ToscNode, val: number, flush?: boolean) => void;
+  onEncoderDelta: (node: ToscNode, delta: number, flush?: boolean) => void;
 }
 
 function RenderToscNode({
@@ -566,7 +626,7 @@ function RenderToscNode({
         baseStyle={baseStyle}
         showBounds={showBounds}
         locked={locked}
-        onChange={(val) => onFaderChange(node, val)}
+        onChange={(val, flush) => onFaderChange(node, val, flush)}
       />
     );
   }
@@ -579,7 +639,7 @@ function RenderToscNode({
         baseStyle={baseStyle}
         showBounds={showBounds}
         locked={locked}
-        onDelta={(delta) => onEncoderDelta(node, delta)}
+        onDelta={(delta, flush) => onEncoderDelta(node, delta, flush)}
       />
     );
   }
@@ -621,27 +681,76 @@ function TouchOscFader({
   baseStyle: React.CSSProperties;
   showBounds: boolean;
   locked: boolean;
-  onChange: (val: number) => void;
+  onChange: (val: number, flush?: boolean) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const draggingRef = useRef(false);
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    startVal: number;
+    lastVal: number;
+    trackLength: number;
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    startVal: 0,
+    lastVal: 0,
+    trackLength: 100,
+  });
+  const rafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{
+    clientX: number;
+    clientY: number;
+    shiftKey: boolean;
+  } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
   const isHorizontal = node.properties.orientation === 1;
+  const isRelative = node.properties.response === 0;
+  const isCentered = Boolean(node.properties.centered);
   const { color, frame } = node.properties;
 
-  const updateFromPointer = (clientX: number, clientY: number) => {
+  const computeNextFromPointer = (
+    clientX: number,
+    clientY: number,
+    shiftKey: boolean,
+  ) => {
     const el = trackRef.current;
-    if (!el) return;
+    if (!el) return value;
     const rect = el.getBoundingClientRect();
-    if (isHorizontal) {
-      const ratio = (clientX - rect.left) / Math.max(1, rect.width);
-      onChange(Math.max(0, Math.min(1, ratio)));
-    } else {
-      const ratio = 1 - (clientY - rect.top) / Math.max(1, rect.height);
-      onChange(Math.max(0, Math.min(1, ratio)));
+    if (isRelative || shiftKey) {
+      return computeRelativeFaderValue({
+        startValue: dragStateRef.current.startVal,
+        deltaX: clientX - dragStateRef.current.startX,
+        deltaY: clientY - dragStateRef.current.startY,
+        trackLength: dragStateRef.current.trackLength,
+        isHorizontal,
+        fine: shiftKey,
+      });
     }
+    return computeAbsoluteFaderValue({
+      clientX,
+      clientY,
+      rectLeft: rect.left,
+      rectTop: rect.top,
+      rectWidth: rect.width,
+      rectHeight: rect.height,
+      isHorizontal,
+    });
   };
 
   const pct = Math.round(value * 100);
+  const centeredFill = computeCenteredFillBounds(value, isHorizontal);
 
   return (
     <div
@@ -655,44 +764,98 @@ function TouchOscFader({
       onPointerDown={(e) => {
         if (locked) return;
         e.preventDefault();
-        draggingRef.current = true;
+        const el = trackRef.current;
+        const rect = el?.getBoundingClientRect();
+        const trackLen = rect
+          ? Math.max(1, isHorizontal ? rect.width : rect.height)
+          : 100;
+        dragStateRef.current = {
+          active: true,
+          startX: e.clientX,
+          startY: e.clientY,
+          startVal: value,
+          lastVal: value,
+          trackLength: trackLen,
+        };
+        setIsDragging(true);
         e.currentTarget.setPointerCapture(e.pointerId);
-        updateFromPointer(e.clientX, e.clientY);
+        if (!isRelative && !e.shiftKey) {
+          const next = computeNextFromPointer(e.clientX, e.clientY, false);
+          dragStateRef.current.lastVal = next;
+          onChange(next, false);
+        }
       }}
       onPointerMove={(e) => {
-        if (!draggingRef.current || locked) return;
-        updateFromPointer(e.clientX, e.clientY);
+        if (!dragStateRef.current.active || locked) return;
+        pendingPointerRef.current = {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          shiftKey: e.shiftKey,
+        };
+        if (rafRef.current === null) {
+          rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            const pt = pendingPointerRef.current;
+            if (!pt || !dragStateRef.current.active) return;
+            const next = computeNextFromPointer(
+              pt.clientX,
+              pt.clientY,
+              pt.shiftKey,
+            );
+            dragStateRef.current.lastVal = next;
+            onChange(next, false);
+          });
+        }
       }}
       onPointerUp={(e) => {
-        draggingRef.current = false;
+        if (!dragStateRef.current.active) return;
+        dragStateRef.current.active = false;
+        setIsDragging(false);
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
+        const finalVal = computeNextFromPointer(
+          e.clientX,
+          e.clientY,
+          e.shiftKey,
+        );
+        onChange(finalVal, true);
       }}
       onPointerCancel={() => {
-        draggingRef.current = false;
+        dragStateRef.current.active = false;
+        setIsDragging(false);
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
       }}
       onWheel={(e) => {
         if (locked) return;
         e.preventDefault();
         const step = e.shiftKey ? 0.01 : 0.04;
-        onChange(value + (e.deltaY < 0 ? step : -step));
+        onChange(value + (e.deltaY < 0 ? step : -step), true);
       }}
       onKeyDown={(e) => {
         if (locked) return;
+        const step = e.shiftKey ? 0.01 : 0.05;
         if (e.key === "ArrowUp" || e.key === "ArrowRight") {
           e.preventDefault();
-          onChange(value + 0.05);
+          onChange(value + step, true);
         } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
           e.preventDefault();
-          onChange(value - 0.05);
+          onChange(value - step, true);
         }
       }}
       className="touch-none focus-visible:outline-2 focus-visible:outline-amber-400"
       style={{
         ...baseStyle,
         backgroundColor: "rgba(255,255,255,0.04)",
-        border: `2px solid ${toRgbaCss(color, 0.55)}`,
+        border: `2px solid ${toRgbaCss(color, isDragging ? 1 : 0.55)}`,
+        boxShadow: isDragging ? `0 0 22px ${toRgbaCss(color, 0.38)}` : "none",
         overflow: "hidden",
         pointerEvents: "auto",
         cursor: locked ? "not-allowed" : isHorizontal ? "ew-resize" : "ns-resize",
@@ -702,11 +865,19 @@ function TouchOscFader({
         <div
           style={{
             position: "absolute",
-            left: 0,
-            bottom: 0,
-            width: isHorizontal ? `${pct}%` : "100%",
-            height: isHorizontal ? "100%" : `${pct}%`,
-            backgroundColor: toRgbaCss(color, 0.34),
+            left: isHorizontal
+              ? `${isCentered ? centeredFill.offsetPct : 0}%`
+              : 0,
+            bottom: isHorizontal
+              ? 0
+              : `${isCentered ? centeredFill.offsetPct : 0}%`,
+            width: isHorizontal
+              ? `${isCentered ? centeredFill.sizePct : pct}%`
+              : "100%",
+            height: isHorizontal
+              ? "100%"
+              : `${isCentered ? centeredFill.sizePct : pct}%`,
+            backgroundColor: toRgbaCss(color, isDragging ? 0.45 : 0.34),
             pointerEvents: "none",
           }}
         />
@@ -735,11 +906,22 @@ function TouchOscFader({
             height: isHorizontal ? "88%" : "36px",
             borderRadius: "6px",
             backgroundColor: toRgbaCss(color, 0.95),
-            border: "2px solid rgba(255,255,255,0.75)",
-            boxShadow: `0 0 18px ${toRgbaCss(color, 0.5)}`,
+            border: isDragging
+              ? "2px solid #ffffff"
+              : "2px solid rgba(255,255,255,0.75)",
+            boxShadow: `0 0 ${isDragging ? 24 : 16}px ${toRgbaCss(color, isDragging ? 0.8 : 0.5)}`,
             pointerEvents: "none",
           }}
         />
+      )}
+
+      {isDragging && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded bg-black/85 px-2 py-0.5 font-mono text-[18px] font-bold text-white shadow"
+        >
+          {pct}%
+        </span>
       )}
 
       {showBounds && (
@@ -762,68 +944,122 @@ function TouchOscEncoder({
   baseStyle: React.CSSProperties;
   showBounds: boolean;
   locked: boolean;
-  onDelta: (delta: number) => void;
+  onDelta: (delta: number, flush?: boolean) => void;
 }) {
-  const draggingRef = useRef(false);
-  const lastYRef = useRef(0);
+  const dialRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    active: boolean;
+    lastAngle: number;
+    lastY: number;
+    useCircular: boolean;
+    lastStepDelta: number;
+  }>({
+    active: false,
+    lastAngle: 0,
+    lastY: 0,
+    useCircular: true,
+    lastStepDelta: 0,
+  });
+  const [isDragging, setIsDragging] = useState(false);
   const { color, frame } = node.properties;
+  const pct = Math.round(value * 100);
   const angleDeg = value * 300 - 150;
 
   return (
     <div
+      ref={dialRef}
       role="slider"
       tabIndex={locked ? -1 : 0}
       aria-label={node.properties.name}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(value * 100)}
+      aria-valuenow={pct}
       onPointerDown={(e) => {
         if (locked) return;
         e.preventDefault();
-        draggingRef.current = true;
-        lastYRef.current = e.clientY;
+        const rect = dialRef.current?.getBoundingClientRect();
+        const cx = rect ? rect.left + rect.width / 2 : e.clientX;
+        const cy = rect ? rect.top + rect.height / 2 : e.clientY;
+        const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+        dragRef.current = {
+          active: true,
+          lastAngle: pointerAngleFromCenter(e.clientX, e.clientY, cx, cy),
+          lastY: e.clientY,
+          useCircular: dist > 14,
+          lastStepDelta: 0,
+        };
+        setIsDragging(true);
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (!draggingRef.current || locked) return;
-        const dy = lastYRef.current - e.clientY;
+        if (!dragRef.current.active || locked) return;
+        if (dragRef.current.useCircular && dialRef.current) {
+          const rect = dialRef.current.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const nextAngle = pointerAngleFromCenter(e.clientX, e.clientY, cx, cy);
+          const delta = computeEncoderAngleDelta({
+            prevAngleRad: dragRef.current.lastAngle,
+            nextAngleRad: nextAngle,
+            fine: e.shiftKey,
+          });
+          dragRef.current.lastAngle = nextAngle;
+          if (Math.abs(delta) > 0.0005) {
+            dragRef.current.lastStepDelta = delta;
+            onDelta(delta, false);
+          }
+          return;
+        }
+        const dy = dragRef.current.lastY - e.clientY;
         if (Math.abs(dy) >= 2) {
-          lastYRef.current = e.clientY;
-          onDelta(dy * 0.004);
+          dragRef.current.lastY = e.clientY;
+          const delta = dy * (e.shiftKey ? 0.001 : 0.004);
+          dragRef.current.lastStepDelta = delta;
+          onDelta(delta, false);
         }
       }}
       onPointerUp={(e) => {
-        draggingRef.current = false;
+        if (!dragRef.current.active) return;
+        dragRef.current.active = false;
+        setIsDragging(false);
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
+        if (Math.abs(dragRef.current.lastStepDelta) > 0.0005) {
+          onDelta(dragRef.current.lastStepDelta, true);
+        }
       }}
       onPointerCancel={() => {
-        draggingRef.current = false;
+        dragRef.current.active = false;
+        setIsDragging(false);
       }}
       onWheel={(e) => {
         if (locked) return;
         e.preventDefault();
-        onDelta(e.deltaY < 0 ? 0.03 : -0.03);
+        const step = e.shiftKey ? 0.008 : 0.03;
+        onDelta(e.deltaY < 0 ? step : -step, true);
       }}
       onKeyDown={(e) => {
         if (locked) return;
+        const step = e.shiftKey ? 0.01 : 0.05;
         if (e.key === "ArrowUp" || e.key === "ArrowRight") {
           e.preventDefault();
-          onDelta(0.05);
+          onDelta(step, true);
         } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
           e.preventDefault();
-          onDelta(-0.05);
+          onDelta(-step, true);
         }
       }}
       className="touch-none focus-visible:outline-2 focus-visible:outline-amber-400"
       style={{
         ...baseStyle,
-        backgroundColor: "rgba(25, 27, 32, 0.9)",
-        border: `6px solid ${toRgbaCss(color, 0.85)}`,
-        boxShadow: `inset 0 0 40px ${toRgbaCss(color, 0.18)}, 0 0 30px ${toRgbaCss(color, 0.16)}`,
+        backgroundColor: "rgba(25, 27, 32, 0.92)",
+        border: `6px solid ${toRgbaCss(color, isDragging ? 1 : 0.85)}`,
+        boxShadow: isDragging
+          ? `inset 0 0 56px ${toRgbaCss(color, 0.34)}, 0 0 40px ${toRgbaCss(color, 0.35)}`
+          : `inset 0 0 40px ${toRgbaCss(color, 0.18)}, 0 0 30px ${toRgbaCss(color, 0.16)}`,
         pointerEvents: "auto",
-        cursor: locked ? "not-allowed" : "grab",
+        cursor: locked ? "not-allowed" : isDragging ? "grabbing" : "grab",
       }}
     >
       <div
