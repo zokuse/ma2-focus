@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createDefaultShowfileData,
+  parseMa2ListLines,
+  parseMa2XmlExport,
+} from "../src/lib/showfile-store.ts";
+
+test("showfile-store", async (t) => {
+  await t.test("provides initial default rig, groups, and 120 position preset slots", () => {
+    const data = createDefaultShowfileData();
+    assert.equal(data.layouts.length, 1);
+    assert.equal(data.layouts[0].fixtures.length, 20);
+    assert.equal(data.positionPresets.length, 120);
+    assert.equal(data.positionPresets[0].occupied, true);
+    assert.equal(data.positionPresets[25].occupied, false);
+  });
+
+  await t.test("parses grandMA2 Telnet List lines for presets, groups, and fixtures", () => {
+    const presetRaw = `
+      List Preset 2.1 Thru 2.5
+      2.1 "Home Open"
+      Preset 2.2 : Lead Vocal
+      2.4   "Drum Riser"   Selective
+      [Fixture]>
+    `;
+    const presets = parseMa2ListLines("preset", presetRaw);
+    assert.deepEqual(presets, [
+      { id: 1, name: "Home Open" },
+      { id: 2, name: "Lead Vocal" },
+      { id: 4, name: "Drum Riser" },
+    ]);
+
+    const groupRaw = `
+      1001 "All Beams"
+      Group 1002 : Back Truss
+    `;
+    const groups = parseMa2ListLines("group", groupRaw);
+    assert.deepEqual(groups, [
+      { id: 1001, name: "All Beams" },
+      { id: 1002, name: "Back Truss" },
+    ]);
+  });
+
+  await t.test("parses grandMA2 exported Layout and Preset XML into normalized coordinates", () => {
+    const xml = `
+      <MA>
+        <LayoutData index="0" name="Festival Stage">
+          <SubFixtures>
+            <LayoutSubFix center_x="-10" center_y="5">
+              <SubFix fix_id="101" name="Spot L1" />
+            </LayoutSubFix>
+            <LayoutSubFix center_x="10" center_y="-5">
+              <SubFix fix_id="102" name="Spot R1" />
+            </LayoutSubFix>
+          </SubFixtures>
+        </LayoutData>
+        <Preset index="0" name="Center X" />
+        <Group index="0" name="Front Spots" />
+      </MA>
+    `;
+    const parsed = parseMa2XmlExport(xml);
+    assert.equal(parsed.layoutName, "Festival Stage");
+    assert.equal(parsed.fixtures.length, 2);
+    assert.equal(parsed.fixtures[0].id, 101);
+    assert.equal(parsed.fixtures[0].name, "Spot L1");
+    assert.ok(parsed.fixtures[0].x < parsed.fixtures[1].x);
+    assert.ok(parsed.fixtures[0].y < parsed.fixtures[1].y);
+    assert.deepEqual(parsed.presets, [{ id: 1, name: "Center X" }]);
+    assert.deepEqual(parsed.groups, [{ id: 1, name: "Front Spots" }]);
+  });
+});

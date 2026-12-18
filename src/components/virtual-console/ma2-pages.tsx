@@ -10,6 +10,7 @@ import {
   type ExecBankTheme,
   type Ma2PageId,
 } from "@/components/virtual-console/ma2-widgets";
+import type { ShowfileData } from "@/lib/showfile-store";
 
 export interface Ma2ConsoleController {
   locked: boolean;
@@ -61,6 +62,8 @@ export interface Ma2ConsoleController {
   onTokenKey: (token: string, label?: string) => void;
   onExecuteBuffer: () => void;
   onSelectPage: (page: Ma2PageId) => void;
+  showfile?: ShowfileData;
+  selectedFixtureIds?: number[];
 }
 
 const PRESET_TYPES = [
@@ -221,13 +224,13 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             label="Macros"
             variant="olive"
             locked={locked}
-            onPress={() => ctrl.onSelectPage("custom")}
+            onPress={() => ctrl.onSelectPage("pos-presets")}
           />
           <Ma2KeyButton
             label="Groups"
             variant="olive"
             locked={locked}
-            onPress={() => ctrl.onSelectPage("encoder")}
+            onPress={() => ctrl.onSelectPage("layout-view")}
           />
           <Ma2KeyButton
             label="X Keys"
@@ -861,17 +864,19 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       <div className="grid flex-1 grid-cols-[1.2fr_0.95fr_1.2fr] gap-2">
         <div className="grid grid-cols-5 grid-rows-4 gap-1">
           {Array.from({ length: 20 }, (_, i) => {
-            const num = 1001 + i;
+            const grp = ctrl.showfile?.groups[i];
+            const num = grp?.id ?? 1001 + i;
+            const grpName = grp?.name ?? `group`;
             return (
               <Ma2KeyButton
                 key={num}
-                label={`group`}
+                label={grpName}
                 subLabel={String(num)}
                 variant="blue"
                 active={activeToggles[`group-${num}`]}
                 locked={locked}
                 onPress={() =>
-                  ctrl.onImmediateCommand(`Group ${num}`, `Group ${num}`)
+                  ctrl.onImmediateCommand(`Group ${num} (${grpName})`, `Group ${num}`)
                 }
               />
             );
@@ -897,17 +902,20 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
 
         <div className="grid grid-cols-5 grid-rows-4 gap-1">
           {Array.from({ length: 20 }, (_, i) => {
-            const num = i + 1;
+            const pre = ctrl.showfile?.positionPresets[i];
+            const num = pre?.id ?? i + 1;
             const padded = String(num).padStart(2, "0");
+            const preName = pre?.name ?? `position ${padded}`;
             return (
               <Ma2KeyButton
                 key={num}
-                label="position"
-                subLabel={padded}
+                label={preName}
+                subLabel={`2.${padded}`}
+                variant={pre?.occupied ? "olive" : "dark"}
                 locked={locked}
                 onPress={() =>
                   ctrl.onImmediateCommand(
-                    `Position ${padded}`,
+                    `Pos 2.${padded} (${preName})`,
                     `At Preset 2.${num}`,
                   )
                 }
@@ -1176,16 +1184,20 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             onPress={() => ctrl.onTokenKey("MAtricks", "MA Tricks")}
           />
           <Ma2KeyButton
-            label="Group"
-            variant="olive"
-            locked={locked}
-            onPress={() => ctrl.onTokenKey("Group")}
+            label="Layout"
+            subLabel={
+              (ctrl.selectedFixtureIds?.length ?? 0) > 0
+                ? `${ctrl.selectedFixtureIds?.length} Fix`
+                : "Rig"
+            }
+            variant="blue"
+            onPress={() => ctrl.onSelectPage("layout-view")}
           />
           <Ma2KeyButton
-            label="Pos"
+            label="Presets"
+            subLabel="Pool 2.*"
             variant="olive"
-            locked={locked}
-            onPress={() => ctrl.onSelectPresetType("POSITION")}
+            onPress={() => ctrl.onSelectPage("pos-presets")}
           />
         </div>
       </div>
@@ -1223,8 +1235,13 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               locked={locked}
               onPress={ctrl.onToggleMaShift}
             >
-              <span className="inline-flex gap-0.5 rounded bg-[#f59e0b] px-1.5 py-0.5 text-[10px] font-extrabold text-black">
-                M A
+              <span className="inline-flex items-center gap-0.5">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-[2px] bg-[#f59e0b] text-[10px] font-extrabold text-black">
+                  M
+                </span>
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-[2px] bg-[#f59e0b] text-[10px] font-extrabold text-black">
+                  A
+                </span>
               </span>
             </Ma2KeyButton>
             <div />
@@ -1242,10 +1259,11 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               onPress={() => ctrl.onTokenKey("Fixture")}
             />
             <Ma2KeyButton
-              label="Store"
+              label="Store → Pool"
               variant="olive"
               locked={locked}
-              onPress={() => ctrl.onTokenKey("Store")}
+              onPress={() => ctrl.onSelectPage("pos-presets")}
+              title="Buka Position Preset Pool untuk Store / Overwrite / Merge"
             />
           </div>
         </div>

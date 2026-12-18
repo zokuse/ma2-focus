@@ -1,9 +1,10 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Ma2LayoutViewPage,
+  Ma2PosPresetsPage,
+} from "@/components/virtual-console/ma2-focus-pages";
+import {
   Ma2ActionsButtonsPage,
-  Ma2CustomPage,
   Ma2EncoderPage,
   Ma2ExecFadersPage,
   Ma2MainPage,
@@ -12,12 +13,23 @@ import {
   type Ma2ConsoleController,
 } from "@/components/virtual-console/ma2-pages";
 import {
+  Ma2StoreDialog,
+  type StoreDialogActionMode,
+  type StoreDialogTarget,
+} from "@/components/virtual-console/ma2-store-dialog";
+import {
   Ma2Sidebar,
   type EncoderPrecision,
   type ExecBankTheme,
   type Ma2PageId,
 } from "@/components/virtual-console/ma2-widgets";
 import { MultiNodeCoalescer } from "@/lib/pointer-input";
+import {
+  createDefaultShowfileData,
+  parseMa2XmlExport,
+  type RigFixture,
+  type ShowfileData,
+} from "@/lib/showfile-store";
 
 export interface FullSurfaceDispatchEvent {
   nodeId: string;
@@ -32,6 +44,29 @@ interface Ma2FullSurfaceProps {
   onExecuteBuffer: () => void;
   onDispatchCommand: (ev: FullSurfaceDispatchEvent) => void;
   onPageChange?: (page: Ma2PageId) => void;
+}
+
+const SHOWFILE_STORAGE_KEY = "vma2.showfileData.v1";
+
+function loadInitialShowfile(): ShowfileData {
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(SHOWFILE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as ShowfileData;
+        if (
+          Array.isArray(parsed.layouts) &&
+          Array.isArray(parsed.positionPresets) &&
+          Array.isArray(parsed.groups)
+        ) {
+          return parsed;
+        }
+      }
+    } catch {
+      // fall back to default rig
+    }
+  }
+  return createDefaultShowfileData();
 }
 
 const DEFAULT_FADER_VALUES: Record<string, number> = {
@@ -110,6 +145,24 @@ export function Ma2FullSurface({
     tiltInverted: false,
   });
 
+  const [showfile, setShowfile] = useState<ShowfileData>(loadInitialShowfile);
+  const [selectedFixtureIds, setSelectedFixtureIds] = useState<number[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [storeDialog, setStoreDialog] = useState<StoreDialogTarget | null>(
+    null,
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        SHOWFILE_STORAGE_KEY,
+        JSON.stringify(showfile),
+      );
+    } catch {
+      // ignore storage quota
+    }
+  }, [showfile]);
+
   const coalescerRef = useRef<MultiNodeCoalescer<FullSurfaceDispatchEvent> | null>(
     null,
   );
@@ -136,13 +189,17 @@ export function Ma2FullSurface({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && activePage !== "main") {
-        selectPage("main");
+      if (e.key === "Escape") {
+        if (storeDialog) {
+          setStoreDialog(null);
+        } else if (activePage !== "main") {
+          selectPage("main");
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activePage, selectPage]);
+  }, [activePage, selectPage, storeDialog]);
 
   const sendImmediate = useCallback(
     (name: string, cmd: string, toggleKey?: string) => {
@@ -174,6 +231,203 @@ export function Ma2FullSurface({
       );
     },
     [],
+  );
+
+  const handleUpdateFixtures = useCallback(
+    (layoutId: number, nextFixtures: RigFixture[]) => {
+      setShowfile((prev) => ({
+        ...prev,
+        source: "manual",
+        layouts: prev.layouts.map((l) =>
+          l.id === layoutId ? { ...l, fixtures: nextFixtures } : l,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleSyncFromTelnet = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const res = await fetch("/api/telnet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync" }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        dispatchRef.current({
+          nodeId: "sync-ma2",
+          controlName: "Sync Showfile",
+          telnetCommand: `/* ${data.errorMessage ?? "Sync gagal — pastikan Telnet Real terhubung"} */`,
+        });
+        return;
+      }
+
+      const fetchedFixtures = (data.fixtures ?? []) as Array<{
+        id: number;
+        name: string;
+      }>;
+      const fetchedGroups = (data.groups ?? []) as Array<{
+        id: number;
+        name: string;
+      }>;
+      const fetchedPresets = (data.presets ?? []) as Array<{
+        id: number;
+        name: string;
+      }>;
+      const fetchedLayouts = (data.layouts ?? []) as Array<{
+        id: number;
+        name: string;
+      }>;
+
+      setShowfile((prev) => {
+        const prevPresetMap = new Map(
+          prev.positionPresets.map((p) => [p.id, p]),
+        );
+        for (const fp of fetchedPresets) {
+          prevPresetMap.set(fp.id, {
+            id: fp.id,
+            name: fp.name,
+            occupied: true,
+            mode: prevPresetMap.get(fp.id)?.mode ?? "Selective",
+          });
+        }
+        const nextPresets = Array.from(prevPresetMap.values()).sort(
+          (a, b) => a.id - b.id,
+        );
+
+        const nextGroups =
+          fetchedGroups.length > 0 ? fetchedGroups : prev.groups;
+
+        const existingPositions = new Map(
+          (prev.layouts[0]?.fixtures ?? []).map((f) => [f.id, f]),
+        );
+        const syncedFixtures: RigFixture[] =
+          fetchedFixtures.length > 0
+            ? fetchedFixtures.map((ff, idx) => {
+                const existing = existingPositions.get(ff.id);
+                const col = idx % 8;
+                const row = Math.floor(idx / 8);
+                return {
+                  id: ff.id,
+                  name: ff.name,
+                  x: existing?.x ?? 12 + col * 10.5,
+                  y: existing?.y ?? 18 + row * 15,
+                  color: existing?.color ?? "#f59e0b",
+                };
+              })
+            : prev.layouts[0]?.fixtures ?? [];
+
+        return {
+          source: "telnet",
+          syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+          layouts: [
+            {
+              id: fetchedLayouts[0]?.id ?? prev.layouts[0]?.id ?? 1,
+              name:
+                fetchedLayouts[0]?.name ??
+                prev.layouts[0]?.name ??
+                "Synced Showfile Rig",
+              fixtures: syncedFixtures,
+            },
+            ...prev.layouts.slice(1),
+          ],
+          groups: nextGroups,
+          positionPresets: nextPresets,
+        };
+      });
+
+      dispatchRef.current({
+        nodeId: "sync-ma2",
+        controlName: "Sync Showfile MA2",
+        telnetCommand: `Sync OK (${fetchedFixtures.length} Fix, ${fetchedGroups.length} Grp, ${fetchedPresets.length} Pos)`,
+      });
+    } catch (err) {
+      dispatchRef.current({
+        nodeId: "sync-ma2",
+        controlName: "Sync Showfile",
+        telnetCommand: `Sync Error: ${err instanceof Error ? err.message : "Network error"}`,
+      });
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
+
+  const handleImportXmlFile = useCallback(async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = parseMa2XmlExport(text);
+      setShowfile((prev) => {
+        const nextLayouts =
+          parsed.fixtures.length > 0
+            ? [
+                {
+                  id: 1,
+                  name: parsed.layoutName ?? file.name.replace(/\.xml$/i, ""),
+                  fixtures: parsed.fixtures,
+                },
+                ...prev.layouts.filter((l) => l.id !== 1),
+              ]
+            : prev.layouts;
+
+        const nextPresets = [...prev.positionPresets];
+        if (parsed.presets.length > 0) {
+          for (const pp of parsed.presets) {
+            const idx = nextPresets.findIndex((x) => x.id === pp.id);
+            if (idx >= 0) {
+              nextPresets[idx] = {
+                ...nextPresets[idx],
+                name: pp.name,
+                occupied: true,
+              };
+            } else {
+              nextPresets.push({ id: pp.id, name: pp.name, occupied: true });
+            }
+          }
+        }
+
+        const nextGroups =
+          parsed.groups.length > 0 ? parsed.groups : prev.groups;
+
+        return {
+          source: "xml",
+          syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+          layouts: nextLayouts,
+          groups: nextGroups,
+          positionPresets: nextPresets.sort((a, b) => a.id - b.id),
+        };
+      });
+
+      dispatchRef.current({
+        nodeId: "import-xml",
+        controlName: "Import XML",
+        telnetCommand: `Loaded ${file.name}: ${parsed.fixtures.length} Fix, ${parsed.presets.length} Pos, ${parsed.groups.length} Grp`,
+      });
+    } catch (err) {
+      dispatchRef.current({
+        nodeId: "import-xml",
+        controlName: "Import XML Error",
+        telnetCommand: err instanceof Error ? err.message : "XML invalid",
+      });
+    }
+  }, []);
+
+  const handleOpenStoreDialog = useCallback(
+    (presetId: number, mode: StoreDialogActionMode) => {
+      const preset = showfile.positionPresets.find((p) => p.id === presetId);
+      const nextEmpty =
+        showfile.positionPresets.find((p) => !p.occupied)?.id ??
+        presetId + 1;
+      setStoreDialog({
+        mode,
+        presetId,
+        presetName: preset?.name ?? `Pos ${String(presetId).padStart(2, "0")}`,
+        occupied: Boolean(preset?.occupied),
+        nextEmptyId: nextEmpty,
+      });
+    },
+    [showfile.positionPresets],
   );
 
   const ctrl: Ma2ConsoleController = {
@@ -285,6 +539,8 @@ export function Ma2FullSurface({
     onTokenKey: onAppendToken,
     onExecuteBuffer,
     onSelectPage: selectPage,
+    showfile,
+    selectedFixtureIds,
   };
 
   return (
@@ -295,6 +551,29 @@ export function Ma2FullSurface({
           <div className="min-w-0 flex-1">
             {activePage === "main" ? (
               <Ma2MainPage ctrl={ctrl} />
+            ) : activePage === "layout-view" ? (
+              <Ma2LayoutViewPage
+                ctrl={ctrl}
+                showfile={showfile}
+                selectedFixtureIds={selectedFixtureIds}
+                onSetSelectedFixtureIds={setSelectedFixtureIds}
+                onUpdateFixtures={handleUpdateFixtures}
+                onSyncFromTelnet={handleSyncFromTelnet}
+                onImportXmlFile={handleImportXmlFile}
+                isSyncing={isSyncing}
+              />
+            ) : activePage === "pos-maker" ? (
+              <Ma2PosMakerPage ctrl={ctrl} />
+            ) : activePage === "pos-presets" ? (
+              <Ma2PosPresetsPage
+                ctrl={ctrl}
+                showfile={showfile}
+                selectedFixtureIds={selectedFixtureIds}
+                onOpenStoreDialog={handleOpenStoreDialog}
+                onSyncFromTelnet={handleSyncFromTelnet}
+                isSyncing={isSyncing}
+                onSelectPage={selectPage}
+              />
             ) : activePage === "encoder" ? (
               <Ma2EncoderPage ctrl={ctrl} />
             ) : activePage === "exec-1-15" ? (
@@ -303,12 +582,8 @@ export function Ma2FullSurface({
               <Ma2ExecFadersPage ctrl={ctrl} startExec={16} />
             ) : activePage === "actions-buttons" ? (
               <Ma2ActionsButtonsPage ctrl={ctrl} />
-            ) : activePage === "pos-maker" ? (
-              <Ma2PosMakerPage ctrl={ctrl} />
-            ) : activePage === "masters" ? (
-              <Ma2MastersPage ctrl={ctrl} />
             ) : (
-              <Ma2CustomPage ctrl={ctrl} />
+              <Ma2MastersPage ctrl={ctrl} />
             )}
           </div>
 
@@ -334,6 +609,97 @@ export function Ma2FullSurface({
           />
         </div>
       </div>
+
+      {/* Store / Overwrite / Merge / Update / Delete / Label Popup */}
+      {storeDialog ? (
+        <Ma2StoreDialog
+          target={storeDialog}
+          onClose={() => setStoreDialog(null)}
+          onConfirmStore={({
+            presetId,
+            method,
+            scope,
+            activeOnly,
+            labelName,
+          }) => {
+            const scopeFlag =
+              scope === "Global" ? "/g" : scope === "Universal" ? "/u" : "/s";
+            const useFlag = activeOnly ? "/use=active" : "/use=all";
+            const methodFlag =
+              method === "overwrite"
+                ? "/o"
+                : method === "merge"
+                  ? "/m"
+                  : method === "remove"
+                    ? "/r"
+                    : "/nc";
+
+            let cmd = `Store Preset 2.${presetId} ${methodFlag} ${scopeFlag} ${useFlag}`;
+            const trimmedLabel = labelName?.trim();
+            if (trimmedLabel && method !== "remove") {
+              cmd += `; Label Preset 2.${presetId} "${trimmedLabel}"`;
+            }
+
+            sendImmediate(`Store 2.${presetId} (${method})`, cmd);
+
+            setShowfile((prev) => ({
+              ...prev,
+              positionPresets: prev.positionPresets.map((p) =>
+                p.id === presetId
+                  ? {
+                      ...p,
+                      name: trimmedLabel || p.name,
+                      occupied: method !== "remove",
+                      mode: scope,
+                    }
+                  : p,
+              ),
+            }));
+            setStoreDialog(null);
+          }}
+          onConfirmUpdate={({ presetId, method }) => {
+            const flag = method === "add" ? "/a" : "/o";
+            sendImmediate(
+              `Update 2.${presetId}`,
+              `Update Preset 2.${presetId} ${flag}`,
+            );
+            setStoreDialog(null);
+          }}
+          onConfirmDelete={(presetId) => {
+            sendImmediate(
+              `Delete 2.${presetId}`,
+              `Delete Preset 2.${presetId} /nc`,
+            );
+            setShowfile((prev) => ({
+              ...prev,
+              positionPresets: prev.positionPresets.map((p) =>
+                p.id === presetId
+                  ? {
+                      ...p,
+                      name: `Pos ${String(presetId).padStart(2, "0")}`,
+                      occupied: false,
+                      mode: undefined,
+                    }
+                  : p,
+              ),
+            }));
+            setStoreDialog(null);
+          }}
+          onConfirmLabel={(presetId, nextName) => {
+            sendImmediate(
+              `Label 2.${presetId}`,
+              `Label Preset 2.${presetId} "${nextName}"`,
+            );
+            setShowfile((prev) => ({
+              ...prev,
+              positionPresets: prev.positionPresets.map((p) =>
+                p.id === presetId ? { ...p, name: nextName } : p,
+              ),
+            }));
+            setStoreDialog(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

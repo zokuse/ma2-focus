@@ -6,13 +6,14 @@ import { clamp01, computeEncoderAngleDelta, pointerAngleFromCenter } from "@/lib
 
 export type Ma2PageId =
   | "main"
+  | "layout-view"
+  | "pos-maker"
+  | "pos-presets"
   | "encoder"
   | "exec-1-15"
   | "exec-16-30"
   | "actions-buttons"
-  | "masters"
-  | "pos-maker"
-  | "custom";
+  | "masters";
 
 export type EncoderPrecision = "normal" | "fine" | "ultra";
 export type ExecBankTheme = "dynamic" | "fixed";
@@ -613,13 +614,14 @@ interface Ma2SidebarProps {
 }
 
 const SIDEBAR_TABS: Array<{ id: Ma2PageId; label: string; sub?: string }> = [
+  { id: "layout-view", label: "Layout", sub: "View" },
+  { id: "pos-maker", label: "Pos", sub: "Maker" },
+  { id: "pos-presets", label: "Pos", sub: "Presets" },
   { id: "encoder", label: "Encoder" },
   { id: "exec-1-15", label: "Exec", sub: "1 - 15" },
   { id: "exec-16-30", label: "Exec", sub: "16 - 30" },
   { id: "actions-buttons", label: "Actions", sub: "Buttons" },
   { id: "masters", label: "Masters" },
-  { id: "pos-maker", label: "Pos", sub: "Maker" },
-  { id: "custom", label: "Custom" },
 ];
 
 export function Ma2Sidebar({

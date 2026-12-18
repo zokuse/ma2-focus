@@ -1,4 +1,5 @@
 import { translateTelnetErrorToPlainLanguage } from "../src/lib/plain-error-messages.ts";
+import { parseMa2ListLines } from "../src/lib/showfile-store.ts";
 import {
   connectTelnet,
   disconnectTelnet,
@@ -85,6 +86,34 @@ export async function handleTelnetApi(req, res) {
         plainError: result.errorMessage
           ? translateTelnetErrorToPlainLanguage(result.errorMessage)
           : undefined,
+      });
+      return true;
+    }
+
+    if (body.action === "sync") {
+      const status = getTelnetStatus();
+      if (status.state !== "connected") {
+        sendJson(res, 200, {
+          ok: false,
+          errorMessage:
+            "Hubungkan mode Telnet Real (MA2) terlebih dahulu sebelum sync nama dari showfile.",
+        });
+        return true;
+      }
+
+      const [fixRes, grpRes, preRes, layRes] = [
+        await execTelnetCommand("List Fixture 1 Thru 300", 2500),
+        await execTelnetCommand("List Group 1 Thru 200", 2500),
+        await execTelnetCommand("List Preset 2.1 Thru 2.120", 2500),
+        await execTelnetCommand("List Layout 1 Thru 20", 2000),
+      ];
+
+      sendJson(res, 200, {
+        ok: true,
+        fixtures: parseMa2ListLines("fixture", fixRes.rawOutput ?? fixRes.replyLine),
+        groups: parseMa2ListLines("group", grpRes.rawOutput ?? grpRes.replyLine),
+        presets: parseMa2ListLines("preset", preRes.rawOutput ?? preRes.replyLine),
+        layouts: parseMa2ListLines("layout", layRes.rawOutput ?? layRes.replyLine),
       });
       return true;
     }

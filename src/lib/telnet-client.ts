@@ -29,6 +29,7 @@ export interface ExecTelnetResult {
   status: "EXECUTED" | "BLOCKED" | "ERROR";
   command: string;
   replyLine: string;
+  rawOutput?: string;
   errorMessage?: string;
   latencyMs: number;
   prompt: string;
@@ -344,6 +345,7 @@ export function execTelnetCommand(
       status: "EXECUTED",
       command: cmd,
       replyLine: parsed.replyLine,
+      rawOutput: parsed.cleanText,
       latencyMs,
       prompt: session.prompt,
     };
