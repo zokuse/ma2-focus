@@ -52,3 +52,37 @@ export function filterExecutionLog<T extends ExecutionEntryLike>(
   }
   return [...entries];
 }
+
+export function getRecentDistinctCommands<
+  T extends { command: string; status: ExecutionStatus },
+>(entries: readonly T[], limit = 6): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const e of entries) {
+    if (e.status === "UNMAPPED") continue;
+    if (seen.has(e.command)) continue;
+    seen.add(e.command);
+    out.push(e);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export function recallHistoryCommand(
+  commands: readonly string[],
+  currentIndex: number,
+  direction: "up" | "down",
+): { nextIndex: number; value: string } {
+  if (commands.length === 0) {
+    return { nextIndex: -1, value: "" };
+  }
+  if (direction === "up") {
+    const nextIdx = Math.min(commands.length - 1, currentIndex + 1);
+    return { nextIndex: nextIdx, value: commands[nextIdx] ?? "" };
+  }
+  const nextIdx = currentIndex - 1;
+  if (nextIdx < 0) {
+    return { nextIndex: -1, value: "" };
+  }
+  return { nextIndex: nextIdx, value: commands[nextIdx] ?? "" };
+}

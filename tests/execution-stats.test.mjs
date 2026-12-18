@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   filterExecutionLog,
+  getRecentDistinctCommands,
+  recallHistoryCommand,
   summarizeExecutionLog,
 } from "../src/lib/execution-stats.ts";
 
@@ -39,5 +41,29 @@ describe("execution-stats", () => {
       filterExecutionLog(sample, "error").map((x) => x.id),
       [2, 3],
     );
+  });
+
+  it("extracts recent distinct non-unmapped commands and recalls history with up/down", () => {
+    const entries = [
+      { id: 1, command: "Go Executor 1.1", status: "EXECUTED", latencyMs: 10 },
+      { id: 2, command: "Local UI", status: "UNMAPPED", latencyMs: 1 },
+      { id: 3, command: "Go Executor 1.1", status: "EXECUTED", latencyMs: 11 },
+      { id: 4, command: "Executor 1.2 At 50", status: "EXECUTED", latencyMs: 12 },
+    ];
+    const recent = getRecentDistinctCommands(entries, 6);
+    assert.deepEqual(
+      recent.map((r) => r.command),
+      ["Go Executor 1.1", "Executor 1.2 At 50"],
+    );
+
+    const cmds = recent.map((r) => r.command);
+    const firstUp = recallHistoryCommand(cmds, -1, "up");
+    assert.deepEqual(firstUp, { nextIndex: 0, value: "Go Executor 1.1" });
+    const secondUp = recallHistoryCommand(cmds, firstUp.nextIndex, "up");
+    assert.deepEqual(secondUp, { nextIndex: 1, value: "Executor 1.2 At 50" });
+    const backDown = recallHistoryCommand(cmds, secondUp.nextIndex, "down");
+    assert.deepEqual(backDown, { nextIndex: 0, value: "Go Executor 1.1" });
+    const clearDown = recallHistoryCommand(cmds, backDown.nextIndex, "down");
+    assert.deepEqual(clearDown, { nextIndex: -1, value: "" });
   });
 });

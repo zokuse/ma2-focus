@@ -3,9 +3,13 @@
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
+  History,
+  RotateCcw,
   Send,
   Terminal,
   Trash2,
@@ -13,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   filterExecutionLog,
+  getRecentDistinctCommands,
+  recallHistoryCommand,
   summarizeExecutionLog,
   type ExecutionFilter,
 } from "@/lib/execution-stats";
@@ -71,8 +77,18 @@ export function ExecutionLogPanel({
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<ExecutionFilter>("all");
   const [manualCmd, setManualCmd] = useState("");
+  const [historyIdx, setHistoryIdx] = useState(-1);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
 
   const stats = useMemo(() => summarizeExecutionLog(history), [history]);
+  const recentCommands = useMemo(
+    () => getRecentDistinctCommands(history, 6),
+    [history],
+  );
+  const recentCommandStrings = useMemo(
+    () => recentCommands.map((c) => c.command),
+    [recentCommands],
+  );
   const filteredRows = useMemo(
     () => filterExecutionLog(history, filter),
     [history, filter],
@@ -84,6 +100,19 @@ export function ExecutionLogPanel({
     if (!trimmed) return;
     onSendManualCommand(trimmed);
     setManualCmd("");
+    setHistoryIdx(-1);
+  };
+
+  const handleCopyCommand = async (id: number, command: string) => {
+    try {
+      await navigator.clipboard?.writeText(command);
+      setCopiedId(id);
+      setTimeout(() => {
+        setCopiedId((cur) => (cur === id ? null : cur));
+      }, 1000);
+    } catch {
+      // Ignore clipboard rejection in restricted contexts
+    }
   };
 
   return (
@@ -198,6 +227,58 @@ export function ExecutionLogPanel({
         </p>
       )}
 
+      {/* Always-visible recent commands strip with one-click replay & copy */}
+      {recentCommands.length > 0 && (
+        <div
+          aria-label="Riwayat perintah terakhir"
+          className="flex flex-wrap items-center gap-1.5 border-t border-neutral-800/80 pt-2"
+        >
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-400">
+            <History className="size-3.5 text-amber-400" aria-hidden="true" />
+            Terakhir:
+          </span>
+          {recentCommands.map((item) => (
+            <div
+              key={item.id}
+              className="inline-flex items-center overflow-hidden rounded-md border border-neutral-800 bg-[#0d0f13] font-mono text-[11px]"
+            >
+              <button
+                type="button"
+                title={`Kirim ulang: ${item.command}`}
+                onClick={() => onSendManualCommand(item.command)}
+                className="inline-flex items-center gap-1.5 px-2 py-1 text-neutral-200 transition-colors hover:bg-neutral-800/80 hover:text-amber-200"
+              >
+                <span
+                  className={`size-1.5 rounded-full ${
+                    item.status === "EXECUTED"
+                      ? "bg-emerald-400"
+                      : "bg-red-400"
+                  }`}
+                />
+                <span className="text-neutral-500">{item.time}</span>
+                <span className="max-w-[220px] truncate">{item.command}</span>
+                <RotateCcw
+                  className="size-3 text-neutral-500"
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={`Salin perintah ${item.command}`}
+                onClick={() => handleCopyCommand(item.id, item.command)}
+                className="border-l border-neutral-800 px-1.5 py-1 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white"
+              >
+                {copiedId === item.id ? (
+                  <Check className="size-3 text-emerald-400" aria-hidden="true" />
+                ) : (
+                  <Copy className="size-3" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Expanded execution status drawer */}
       {expanded && (
         <div className="flex flex-col gap-3 border-t border-neutral-800 pt-3">
@@ -260,8 +341,32 @@ export function ExecutionLogPanel({
               id="manual-telnet-cmd"
               type="text"
               value={manualCmd}
-              onChange={(e) => setManualCmd(e.target.value)}
-              placeholder="Uji perintah Telnet, mis. Fixture 1 Thru 10 At Full"
+              onChange={(e) => {
+                setManualCmd(e.target.value);
+                setHistoryIdx(-1);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const next = recallHistoryCommand(
+                    recentCommandStrings,
+                    historyIdx,
+                    "up",
+                  );
+                  setHistoryIdx(next.nextIndex);
+                  setManualCmd(next.value);
+                } else if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  const next = recallHistoryCommand(
+                    recentCommandStrings,
+                    historyIdx,
+                    "down",
+                  );
+                  setHistoryIdx(next.nextIndex);
+                  setManualCmd(next.value);
+                }
+              }}
+              placeholder="Uji perintah Telnet (↑/↓ riwayat), mis. Fixture 1 Thru 10 At Full"
               className="min-w-[200px] flex-1 bg-transparent font-mono text-xs text-white placeholder:text-neutral-500 focus:outline-none"
             />
             <Button
