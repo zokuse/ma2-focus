@@ -61,6 +61,24 @@ export function Ma2LayoutViewPage({
   const fixtures = activeLayout?.fixtures ?? [];
   const selectedSet = new Set(selectedFixtureIds);
 
+  const formatMa2FixtureRange = (ids: number[]) => {
+    if (ids.length === 0) return "";
+    const ranges: string[] = [];
+    let start = ids[0];
+    let prev = ids[0];
+    for (let i = 1; i < ids.length; i++) {
+      if (ids[i] === prev + 1) {
+        prev = ids[i];
+      } else {
+        ranges.push(start === prev ? `${start}` : `${start} Thru ${prev}`);
+        start = ids[i];
+        prev = ids[i];
+      }
+    }
+    ranges.push(start === prev ? `${start}` : `${start} Thru ${prev}`);
+    return ranges.join(" + ");
+  };
+
   const sendFixtureSelection = (nextIds: number[], labelPrefix = "Select") => {
     const unique = Array.from(new Set(nextIds)).sort((a, b) => a - b);
     onSetSelectedFixtureIds(unique);
@@ -68,10 +86,10 @@ export function Ma2LayoutViewPage({
       ctrl.onImmediateCommand("Clear Selection", "ClearSelection");
       return;
     }
-    const expr = unique.join(" + ");
+    const expr = formatMa2FixtureRange(unique);
     ctrl.onImmediateCommand(
       `${labelPrefix} (${unique.length} Fix)`,
-      `Fixture ${expr}`,
+      `ClearSelection; Fixture ${expr}`,
     );
   };
 

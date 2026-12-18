@@ -54,6 +54,8 @@ export function VirtualConsoleView() {
     useState<TelnetConnectionState>("disconnected");
   const [realPrompt, setRealPrompt] = useState("[Fixture]>");
   const [realError, setRealError] = useState<string | null>(null);
+  const [luaAllowed, setLuaAllowed] = useState<boolean>(true);
+  const [localIps, setLocalIps] = useState<string[]>(["127.0.0.1", "2.0.0.1"]);
   const [isConnectingReal, setIsConnectingReal] = useState(false);
   const [realConfig, setRealConfig] = useState<RealTelnetConfig>({
     host: "127.0.0.1",
@@ -89,6 +91,10 @@ export function VirtualConsoleView() {
         if (!active) return;
         if (data?.state) setRealConnectionState(data.state);
         if (data?.prompt) setRealPrompt(data.prompt);
+        if (typeof data?.luaAllowed === "boolean") setLuaAllowed(data.luaAllowed);
+        if (Array.isArray(data?.localIps) && data.localIps.length > 0) {
+          setLocalIps(data.localIps);
+        }
         if (data?.host) {
           setRealConfig((prev) => ({
             ...prev,
@@ -126,6 +132,7 @@ export function VirtualConsoleView() {
       const data = await res.json();
       setRealConnectionState(data.state ?? "failed");
       if (data.prompt) setRealPrompt(data.prompt);
+      if (typeof data.luaAllowed === "boolean") setLuaAllowed(data.luaAllowed);
       setRealError(data.lastError ?? null);
       if (data.state === "connected") {
         setShowTelnetModal(false);
@@ -464,6 +471,30 @@ export function VirtualConsoleView() {
               }}
               className="flex flex-col gap-2.5"
             >
+              {/* Quick 1-tap IP presets (localhost, MA2 Loopback, LAN IP) */}
+              <div className="flex flex-wrap items-center gap-1">
+                {localIps.slice(0, 4).map((candidate) => (
+                  <button
+                    key={candidate}
+                    type="button"
+                    disabled={isConnected || isConnectingReal}
+                    onClick={() =>
+                      setRealConfig({ ...realConfig, host: candidate })
+                    }
+                    className={`rounded border px-2 py-1 font-mono text-[11px] transition-colors disabled:opacity-50 ${
+                      realConfig.host === candidate
+                        ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                        : "border-neutral-700 bg-black text-neutral-400 hover:text-white"
+                    }`}
+                  >
+                    {candidate === "2.0.0.1"
+                      ? "2.0.0.1 (Loopback)"
+                      : candidate === "127.0.0.1"
+                        ? "127.0.0.1 (Local)"
+                        : candidate}
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-[1fr_84px] gap-2">
                 <input
                   type="text"
@@ -515,6 +546,15 @@ export function VirtualConsoleView() {
                   className="h-11 rounded-lg border border-neutral-700 bg-black px-3 text-sm text-neutral-100"
                 />
               </div>
+
+              {isConnected ? (
+                <p className="rounded-lg border border-emerald-500/35 bg-emerald-950/35 px-3 py-1.5 text-[11px] text-emerald-200">
+                  Terhubung ({realPrompt}) ·{" "}
+                  {luaAllowed
+                    ? "Lua Aktif (Hardkey didukung)"
+                    : "Lua Nonaktif (CLI Teks saja)"}
+                </p>
+              ) : null}
 
               {realError ? (
                 <p className="rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-xs text-red-200">

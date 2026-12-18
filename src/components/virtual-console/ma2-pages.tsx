@@ -169,20 +169,22 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             label="Pause"
             locked={locked}
             onPress={() =>
-              ctrl.onImmediateCommand("Master Pause", "Pause Executor 0")
+              ctrl.onImmediateCommand("Master Pause", "DefGoPause")
             }
           />
           <Ma2KeyButton
             label="Go -"
             locked={locked}
             onPress={() =>
-              ctrl.onImmediateCommand("Master Go-", "GoBack Executor 0")
+              ctrl.onImmediateCommand("Master Go-", "DefGoBack")
             }
           />
           <Ma2KeyButton
             label="Go +"
             locked={locked}
-            onPress={() => ctrl.onImmediateCommand("Master Go+", "Go Executor 0")}
+            onPress={() =>
+              ctrl.onImmediateCommand("Master Go+", "DefGoForward")
+            }
           />
         </div>
       </div>
@@ -193,14 +195,9 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           label="⊙"
           variant="dark"
           locked={locked}
-          onPress={() =>
-            ctrl.onImmediateCommand(
-              "Menu / Home",
-              "Lua 'gma.canbus.hardkey(117,true,false)'",
-            )
-          }
+          onPress={() => ctrl.onSelectPage("layout-view")}
           className="h-[9%]"
-          title="MA Menu / Tools"
+          title="Buka Layout View"
         />
         <div className="grid flex-1 grid-rows-6 gap-1">
           <Ma2KeyButton
@@ -245,22 +242,12 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           <Ma2KeyButton
             label="User 1"
             locked={locked}
-            onPress={() =>
-              ctrl.onImmediateCommand(
-                "User 1",
-                "Lua 'gma.canbus.hardkey(118,true,false)'",
-              )
-            }
+            onPress={() => ctrl.onTokenKey("Macro", "User 1")}
           />
           <Ma2KeyButton
             label="User 2"
             locked={locked}
-            onPress={() =>
-              ctrl.onImmediateCommand(
-                "User 2",
-                "Lua 'gma.canbus.hardkey(119,true,false)'",
-              )
-            }
+            onPress={() => ctrl.onTokenKey("ViewButton", "User 2")}
           />
           <Ma2KeyButton
             label="List"
@@ -305,12 +292,7 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           <Ma2KeyButton
             label="Align"
             locked={locked}
-            onPress={() =>
-              ctrl.onImmediateCommand(
-                "Align",
-                "Lua 'gma.canbus.hardkey(110,true,false)'",
-              )
-            }
+            onPress={() => ctrl.onImmediateCommand("Align", "Align")}
           />
           <Ma2KeyButton
             label="Help"
@@ -326,12 +308,15 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           <Ma2KeyButton
             label="Setup"
             locked={locked}
-            onPress={() => ctrl.onImmediateCommand("Setup", "Menu Setup")}
+            onPress={() =>
+              ctrl.onImmediateCommand("Info Session", "ListVar")
+            }
+            title="Cek variabel sesi MA2 (Setup di console memblokir Telnet)"
           />
           <Ma2KeyButton
             label="Backup"
             locked={locked}
-            onPress={() => ctrl.onImmediateCommand("Backup", "Menu Backup")}
+            onPress={() => ctrl.onImmediateCommand("SaveShow", "SaveShow")}
           />
           <div />
           <Ma2KeyButton
@@ -568,7 +553,12 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               <Ma2KeyButton
                 label="Esc"
                 locked={locked}
-                onPress={() => ctrl.onImmediateCommand("Esc", "Esc")}
+                onPress={() =>
+                  ctrl.onImmediateCommand(
+                    "Esc",
+                    "Lua 'gma.canbus.hardkey(54,true,false);gma.canbus.hardkey(54,false,false)'",
+                  )
+                }
               />
               <Ma2KeyButton
                 label="Edit"
@@ -680,12 +670,7 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 <Ma2KeyButton
                   label="Up"
                   locked={locked}
-                  onPress={() =>
-                    ctrl.onImmediateCommand(
-                      "Up",
-                      "Lua 'gma.canbus.hardkey(12,true,false)'",
-                    )
-                  }
+                  onPress={() => ctrl.onImmediateCommand("Up", "Up")}
                 />
                 <div />
 
@@ -709,12 +694,7 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 <Ma2KeyButton
                   label="Down"
                   locked={locked}
-                  onPress={() =>
-                    ctrl.onImmediateCommand(
-                      "Down",
-                      "Lua 'gma.canbus.hardkey(14,true,false)'",
-                    )
-                  }
+                  onPress={() => ctrl.onImmediateCommand("Down", "Down")}
                 />
                 <div />
               </div>
@@ -1029,8 +1009,8 @@ export function Ma2ExecFadersPage({
                     onCommit={(v) =>
                       ctrl.onFaderCommit(
                         key,
-                        `Fader ${targetPage}.${n}`,
-                        `Fader ${targetPage}.${n} At ${Math.round(v * 100)}`,
+                        `Exec ${targetPage}.${n}`,
+                        `Executor ${targetPage}.${n} At ${Math.round(v * 100)}`,
                         v,
                       )
                     }

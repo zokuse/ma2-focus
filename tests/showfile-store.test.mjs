@@ -42,16 +42,22 @@ test("showfile-store", async (t) => {
     ]);
   });
 
-  await t.test("parses grandMA2 exported Layout and Preset XML into normalized coordinates", () => {
+  await t.test("parses real MA2 Layout <Subfixture> and Patch <Layer><Fixture> XML", () => {
     const xml = `
       <MA>
+        <Layer name="Back Truss">
+          <Fixture fixture_id="101" name="Pointe L1">
+            <FixtureType name="1 Robe Pointe" />
+          </Fixture>
+          <Fixture fixture_id="102" name="Pointe R1" />
+        </Layer>
         <LayoutData index="0" name="Festival Stage">
           <SubFixtures>
             <LayoutSubFix center_x="-10" center_y="5">
-              <SubFix fix_id="101" name="Spot L1" />
+              <Subfixture fix_id="101" />
             </LayoutSubFix>
             <LayoutSubFix center_x="10" center_y="-5">
-              <SubFix fix_id="102" name="Spot R1" />
+              <Subfixture fix_id="102" />
             </LayoutSubFix>
           </SubFixtures>
         </LayoutData>
@@ -63,7 +69,9 @@ test("showfile-store", async (t) => {
     assert.equal(parsed.layoutName, "Festival Stage");
     assert.equal(parsed.fixtures.length, 2);
     assert.equal(parsed.fixtures[0].id, 101);
-    assert.equal(parsed.fixtures[0].name, "Spot L1");
+    assert.equal(parsed.fixtures[0].name, "Pointe L1");
+    assert.equal(parsed.fixtures[0].layer, "Back Truss");
+    assert.equal(parsed.fixtures[0].fixtureType, "Robe Pointe");
     assert.ok(parsed.fixtures[0].x < parsed.fixtures[1].x);
     assert.ok(parsed.fixtures[0].y < parsed.fixtures[1].y);
     assert.deepEqual(parsed.presets, [{ id: 1, name: "Center X" }]);

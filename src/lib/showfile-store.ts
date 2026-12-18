@@ -1,6 +1,8 @@
 export interface RigFixture {
   id: number;
   name: string;
+  layer?: string;
+  fixtureType?: string;
   x: number; // 0..100 percentage of stage width
   y: number; // 0..100 percentage of stage height
   color?: string;
@@ -36,6 +38,7 @@ export function createDefaultShowfileData(): ShowfileData {
   const backTruss: RigFixture[] = Array.from({ length: 8 }, (_, i) => ({
     id: 101 + i,
     name: `Beam Back ${i + 1}`,
+    layer: "Back Truss",
     x: 15 + i * 10,
     y: 20,
     color: "#f59e0b",
@@ -44,6 +47,7 @@ export function createDefaultShowfileData(): ShowfileData {
   const midTruss: RigFixture[] = Array.from({ length: 6 }, (_, i) => ({
     id: 201 + i,
     name: `Beam Mid ${i + 1}`,
+    layer: "Mid Truss",
     x: 20 + i * 12,
     y: 44,
     color: "#38bdf8",
@@ -52,6 +56,7 @@ export function createDefaultShowfileData(): ShowfileData {
   const floorBeams: RigFixture[] = Array.from({ length: 6 }, (_, i) => ({
     id: 301 + i,
     name: `Floor ${i + 1}`,
+    layer: "Floor",
     x: 20 + i * 12,
     y: 72,
     color: "#a855f7",
@@ -118,11 +123,6 @@ export function createDefaultShowfileData(): ShowfileData {
 
 /**
  * Parse grandMA2 `List` text output lines from Telnet.
- * Supports common MA2 outputs such as:
- * - `2.1 : Center Stage`
- * - `101 "Beam L1"`
- * - `1   All Beams`
- * - `Preset 2.4 "Drum Riser"`
  */
 export function parseMa2ListLines(
   kind: "fixture" | "group" | "preset" | "layout",
@@ -146,13 +146,9 @@ export function parseMa2ListLines(
       continue;
     }
 
-    // Match optional prefix like "Preset 2.14", "Group 1001", "Fixture 101", "Layout 1"
-    // or bare "2.14 ..." / "101 ..."
     const presetMatch =
       kind === "preset"
-        ? line.match(
-            /^(?:Preset\s+)?2\.(\d+)\s*[:|-]?\s*(.+)$/i,
-          )
+        ? line.match(/^(?:Preset\s+)?2\.(\d+)\s*[:|-]?\s*(.+)$/i)
         : null;
 
     const genericMatch =
@@ -170,7 +166,6 @@ export function parseMa2ListLines(
     if (quoted) {
       rawName = quoted[1].trim();
     } else {
-      // Strip trailing column metadata if separated by 2+ spaces or tabs
       rawName = rawName.split(/\s{2,}|\t/)[0].trim();
     }
 
@@ -191,32 +186,84 @@ function getAttr(attrs: string, name: string): string | null {
 }
 
 /**
- * Parse grandMA2 exported XML (Layout XML, Preset XML, Group XML, Fixture XML).
- * Normalizes Layout subfixture X/Y coordinates into [6..94] stage percentages.
+ * Parse grandMA2 exported XML:
+ * - Layout XML (`Export Layout 1 "..."`) with `<LayoutSubFix center_x="..." center_y="..."><Subfixture fix_id="..."/>`
+ * - Patch XML (`Export 1 Thru 256 "..."` inside `CD Layers`) with `<Layer name="..."><Fixture fixture_id="..." name="...">`
+ * - Preset XML (`Export Preset 2.1 Thru 2.120 "..."`) with `<Preset index="..." name="...">`
+ * - Group XML (`Export Group 1 Thru 200 "..."`) with `<Group index="..." name="...">`
  */
 export function parseMa2XmlExport(xmlText: string): {
   layoutName?: string;
   fixtures: RigFixture[];
+  patchNames: Map<number, { name: string; layer?: string; fixtureType?: string }>;
   presets: Array<{ id: number; name: string }>;
   groups: Array<{ id: number; name: string }>;
 } {
-  const rawFixtures: Array<{ id: number; name: string; x: number; y: number }> =
-    [];
+  const rawLayoutFixtures: Array<{
+    id: number;
+    name: string;
+    x: number;
+    y: number;
+  }> = [];
+  const patchNames = new Map<
+    number,
+    { name: string; layer?: string; fixtureType?: string }
+  >();
   const presets: Array<{ id: number; name: string }> = [];
   const groups: Array<{ id: number; name: string }> = [];
   let layoutName: string | undefined;
 
-  // Layout name: <LayoutData ... name="Main Rig"> or <Layout ... name="...">
   const layoutTag = xmlText.match(/<Layout(?:Data)?\b([^>]*)>/i);
   if (layoutTag) {
     const n = getAttr(layoutTag[1], "name");
     if (n) layoutName = n;
   }
 
-  // Layout elements: <LayoutSubFix center_x="1.2" center_y="-0.8" ...> ... <SubFix ... fix_id="101" ... name="Beam 1"/>
-  // Or combined tags / <LayoutCObject ...>
-  const subFixRegex = /<LayoutSubFix\b([^>]*)>([\s\S]*?)<\/LayoutSubFix>/gi;
+  // 1. Parse Patch Layers (<Layer name="..."><Fixture fixture_id="..." name="...">...)
+  const layerRegex = /<Layer\b([^>]*)>([\s\S]*?)<\/Layer>/gi;
   let match: RegExpExecArray | null;
+  while ((match = layerRegex.exec(xmlText)) !== null) {
+    const layerName = getAttr(match[1], "name") ?? undefined;
+    const layerBody = match[2];
+    const fixRegex = /<Fixture\b([^>]*)>([\s\S]*?)(?:<\/Fixture>|(?=<Fixture\b)|$)/gi;
+    let fMatch: RegExpExecArray | null;
+    while ((fMatch = fixRegex.exec(layerBody)) !== null) {
+      const attrs = fMatch[1];
+      const inner = fMatch[2];
+      const fixId = Number(
+        getAttr(attrs, "fixture_id") ?? getAttr(attrs, "fix_id") ?? "0",
+      );
+      if (fixId > 0) {
+        const name = getAttr(attrs, "name") ?? `Fix ${fixId}`;
+        const typeMatch = inner.match(/<FixtureType\b([^>]*)>/i);
+        let fixtureType = typeMatch
+          ? getAttr(typeMatch[1], "name") ?? undefined
+          : undefined;
+        if (fixtureType && /^\d+\s+(.*)/.test(fixtureType)) {
+          fixtureType = fixtureType.match(/^\d+\s+(.*)/)?.[1];
+        }
+        patchNames.set(fixId, { name, layer: layerName, fixtureType });
+      }
+    }
+  }
+
+  // Standalone <Fixture fixture_id="..." name="..."> outside <Layer>
+  if (patchNames.size === 0) {
+    const fixTagRegex = /<Fixture\b([^>]*)>/gi;
+    while ((match = fixTagRegex.exec(xmlText)) !== null) {
+      const attrs = match[1];
+      const fixId = Number(
+        getAttr(attrs, "fixture_id") ?? getAttr(attrs, "fix_id") ?? "0",
+      );
+      if (fixId > 0) {
+        const name = getAttr(attrs, "name") ?? `Fix ${fixId}`;
+        patchNames.set(fixId, { name });
+      }
+    }
+  }
+
+  // 2. Parse LayoutSubFix -> <Subfixture fix_id="..."> (real MA2) OR <SubFix fix_id="...">
+  const subFixRegex = /<LayoutSubFix\b([^>]*)>([\s\S]*?)<\/LayoutSubFix>/gi;
   while ((match = subFixRegex.exec(xmlText)) !== null) {
     const outerAttrs = match[1];
     const inner = match[2];
@@ -226,7 +273,9 @@ export function parseMa2XmlExport(xmlText: string): {
     const yRaw = Number(
       getAttr(outerAttrs, "center_y") ?? getAttr(outerAttrs, "y") ?? "0",
     );
-    const subTag = inner.match(/<SubFix\b([^>]*)>/i);
+    const subTag =
+      inner.match(/<Subfixture\b([^>]*)>/i) ??
+      inner.match(/<SubFix\b([^>]*)>/i);
     const innerAttrs = subTag ? subTag[1] : outerAttrs;
     const fixId = Number(
       getAttr(innerAttrs, "fix_id") ??
@@ -235,46 +284,39 @@ export function parseMa2XmlExport(xmlText: string): {
         "0",
     );
     if (fixId > 0) {
+      const patchMeta = patchNames.get(fixId);
       const name =
+        patchMeta?.name ??
         getAttr(innerAttrs, "name") ??
         getAttr(outerAttrs, "name") ??
         `Fix ${fixId}`;
-      rawFixtures.push({ id: fixId, name, x: xRaw, y: yRaw });
+      rawLayoutFixtures.push({ id: fixId, name, x: xRaw, y: yRaw });
     }
   }
 
-  // Fallback for <Fixture index="..." name="..." fix_id="..."> tags
-  if (rawFixtures.length === 0) {
-    const fixTagRegex = /<Fixture\b([^>]*)>/gi;
-    let fIdx = 0;
-    while ((match = fixTagRegex.exec(xmlText)) !== null) {
-      const attrs = match[1];
-      const fixId = Number(
-        getAttr(attrs, "fix_id") ??
-          getAttr(attrs, "fixture_id") ??
-          getAttr(attrs, "index") ??
-          "0",
-      );
-      if (fixId > 0) {
-        const name = getAttr(attrs, "name") ?? `Fix ${fixId}`;
-        const col = fIdx % 8;
-        const row = Math.floor(fIdx / 8);
-        rawFixtures.push({
-          id: fixId,
-          name,
-          x: 12 + col * 10,
-          y: 18 + row * 16,
-        });
-        fIdx += 1;
-      }
+  // Fallback: if Patch XML was imported directly without Layout XML, create grid from Patch
+  if (rawLayoutFixtures.length === 0 && patchNames.size > 0) {
+    let idx = 0;
+    for (const [fixId, meta] of Array.from(patchNames.entries()).sort(
+      (a, b) => a[0] - b[0],
+    )) {
+      const col = idx % 8;
+      const row = Math.floor(idx / 8);
+      rawLayoutFixtures.push({
+        id: fixId,
+        name: meta.name,
+        x: col,
+        y: -row,
+      });
+      idx += 1;
     }
   }
 
-  // Normalize Layout X/Y coords to 8..92 stage percentage
+  // Normalize Layout X/Y coords into 8..92 stage percentage
   const normalizedFixtures: RigFixture[] = [];
-  if (rawFixtures.length > 0) {
-    const xs = rawFixtures.map((f) => f.x);
-    const ys = rawFixtures.map((f) => f.y);
+  if (rawLayoutFixtures.length > 0) {
+    const xs = rawLayoutFixtures.map((f) => f.x);
+    const ys = rawLayoutFixtures.map((f) => f.y);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -283,19 +325,23 @@ export function parseMa2XmlExport(xmlText: string): {
     const spanY = maxY - minY || 1;
     const seen = new Set<number>();
 
-    for (const f of rawFixtures) {
+    for (const f of rawLayoutFixtures) {
       if (seen.has(f.id)) continue;
       seen.add(f.id);
+      const patchMeta = patchNames.get(f.id);
       const nx =
-        rawFixtures.length === 1 ? 50 : 8 + ((f.x - minX) / spanX) * 84;
-      // In MA2 Layout coordinates, +Y is often up; invert if negative coords appear
+        rawLayoutFixtures.length === 1
+          ? 50
+          : 8 + ((f.x - minX) / spanX) * 84;
       const ny =
-        rawFixtures.length === 1
+        rawLayoutFixtures.length === 1
           ? 50
           : 10 + ((maxY - f.y) / spanY) * 80;
       normalizedFixtures.push({
         id: f.id,
-        name: f.name,
+        name: patchMeta?.name ?? f.name,
+        layer: patchMeta?.layer,
+        fixtureType: patchMeta?.fixtureType,
         x: Math.round(nx * 10) / 10,
         y: Math.round(ny * 10) / 10,
         color: "#f59e0b",
@@ -303,26 +349,22 @@ export function parseMa2XmlExport(xmlText: string): {
     }
   }
 
-  // Parse Preset tags: <Preset index="..." name="...">
+  // 3. Parse Preset tags: <Preset index="..." name="...">
   const presetTagRegex = /<Preset\b([^>]*)>/gi;
   while ((match = presetTagRegex.exec(xmlText)) !== null) {
     const attrs = match[1];
-    const idx = Number(
-      getAttr(attrs, "index") ?? getAttr(attrs, "id") ?? "0",
-    );
+    const idx = Number(getAttr(attrs, "index") ?? getAttr(attrs, "id") ?? "-1");
     const name = getAttr(attrs, "name");
     if (idx >= 0 && name) {
       presets.push({ id: idx + 1, name });
     }
   }
 
-  // Parse Group tags: <Group index="..." name="...">
+  // 4. Parse Group tags: <Group index="..." name="...">
   const groupTagRegex = /<Group\b([^>]*)>/gi;
   while ((match = groupTagRegex.exec(xmlText)) !== null) {
     const attrs = match[1];
-    const idx = Number(
-      getAttr(attrs, "index") ?? getAttr(attrs, "id") ?? "0",
-    );
+    const idx = Number(getAttr(attrs, "index") ?? getAttr(attrs, "id") ?? "-1");
     const name = getAttr(attrs, "name");
     if (idx >= 0 && name) {
       groups.push({ id: idx + 1, name });
@@ -332,6 +374,7 @@ export function parseMa2XmlExport(xmlText: string): {
   return {
     layoutName,
     fixtures: normalizedFixtures,
+    patchNames,
     presets,
     groups,
   };

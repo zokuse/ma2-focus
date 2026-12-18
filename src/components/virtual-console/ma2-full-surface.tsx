@@ -279,7 +279,8 @@ export function Ma2FullSurface({
         return;
       }
 
-      const fetchedFixtures = (data.fixtures ?? []) as Array<{
+      const fetchedFixtures = (data.fixtures ?? []) as RigFixture[];
+      const textFixtures = (data.textFixtures ?? []) as Array<{
         id: number;
         name: string;
       }>;
@@ -295,6 +296,16 @@ export function Ma2FullSurface({
         id: number;
         name: string;
       }>;
+      const activePages = (data.activePages ?? {}) as {
+        faderPage?: number;
+        buttonPage?: number;
+      };
+      if (activePages.faderPage && activePages.faderPage > 0) {
+        setFaderPage(activePages.faderPage);
+      }
+      if (activePages.buttonPage && activePages.buttonPage > 0) {
+        setButtonPage(activePages.buttonPage);
+      }
 
       setShowfile((prev) => {
         const prevPresetMap = new Map(
@@ -318,21 +329,27 @@ export function Ma2FullSurface({
         const existingPositions = new Map(
           (prev.layouts[0]?.fixtures ?? []).map((f) => [f.id, f]),
         );
-        const syncedFixtures: RigFixture[] =
-          fetchedFixtures.length > 0
-            ? fetchedFixtures.map((ff, idx) => {
-                const existing = existingPositions.get(ff.id);
-                const col = idx % 8;
-                const row = Math.floor(idx / 8);
-                return {
-                  id: ff.id,
-                  name: ff.name,
-                  x: existing?.x ?? 12 + col * 10.5,
-                  y: existing?.y ?? 18 + row * 15,
-                  color: existing?.color ?? "#f59e0b",
-                };
-              })
-            : prev.layouts[0]?.fixtures ?? [];
+
+        let syncedFixtures: RigFixture[];
+        if (fetchedFixtures.length > 0) {
+          // XML-exported Layout/Patch fixtures already include exact coordinates & names
+          syncedFixtures = fetchedFixtures;
+        } else if (textFixtures.length > 0) {
+          syncedFixtures = textFixtures.map((ff, idx) => {
+            const existing = existingPositions.get(ff.id);
+            const col = idx % 8;
+            const row = Math.floor(idx / 8);
+            return {
+              id: ff.id,
+              name: ff.name,
+              x: existing?.x ?? 12 + col * 10.5,
+              y: existing?.y ?? 18 + row * 15,
+              color: existing?.color ?? "#f59e0b",
+            };
+          });
+        } else {
+          syncedFixtures = prev.layouts[0]?.fixtures ?? [];
+        }
 
         return {
           source: "telnet",
@@ -353,10 +370,11 @@ export function Ma2FullSurface({
         };
       });
 
+      const fixCount = fetchedFixtures.length || textFixtures.length;
       dispatchRef.current({
         nodeId: "sync-ma2",
         controlName: "Sync Showfile MA2",
-        telnetCommand: `Sync OK (${fetchedFixtures.length} Fix, ${fetchedGroups.length} Grp, ${fetchedPresets.length} Pos)`,
+        telnetCommand: `Sync (${data.syncMode ?? "telnet"}): ${fixCount} Fix, ${fetchedGroups.length} Grp, ${fetchedPresets.length} Pos`,
       });
     } catch (err) {
       dispatchRef.current({
@@ -735,22 +753,33 @@ export function Ma2FullSurface({
             labelName,
           }) => {
             const scopeFlag =
-              scope === "Global" ? "/g" : scope === "Universal" ? "/u" : "/s";
+              scope === "Global"
+                ? "/global"
+                : scope === "Universal"
+                  ? "/universal"
+                  : "/selective";
             const useFlag = activeOnly ? "/use=active" : "/use=all";
             const methodFlag =
               method === "overwrite"
-                ? "/o"
+                ? "/overwrite"
                 : method === "merge"
-                  ? "/m"
+                  ? "/merge"
                   : method === "remove"
-                    ? "/r"
-                    : "/nc";
+                    ? "/remove"
+                    : "";
 
-            let cmd = `Store Preset 2.${presetId} ${methodFlag} ${scopeFlag} ${useFlag}`;
-            const trimmedLabel = labelName?.trim();
-            if (trimmedLabel && method !== "remove") {
-              cmd += `; Label Preset 2.${presetId} "${trimmedLabel}"`;
-            }
+            const safeLabel = (labelName ?? "").replace(/["\r\n;]/g, " ").trim();
+            const namePart =
+              safeLabel && method !== "remove" ? ` "${safeLabel}"` : "";
+            const cmd = [
+              `Store Preset 2.${presetId}${namePart}`,
+              methodFlag,
+              scopeFlag,
+              useFlag,
+              "/noconfirm",
+            ]
+              .filter(Boolean)
+              .join(" ");
 
             sendImmediate(`Store 2.${presetId} (${method})`, cmd);
 
@@ -760,7 +789,7 @@ export function Ma2FullSurface({
                 p.id === presetId
                   ? {
                       ...p,
-                      name: trimmedLabel || p.name,
+                      name: safeLabel || p.name,
                       occupied: method !== "remove",
                       mode: scope,
                     }
@@ -770,7 +799,10 @@ export function Ma2FullSurface({
             setStoreDialog(null);
           }}
           onConfirmUpdate={({ presetId, method }) => {
-            const flag = method === "add" ? "/a" : "/o";
+            const flag =
+              method === "add"
+                ? "/addnewcontent /noconfirm"
+                : "/noconfirm";
             sendImmediate(
               `Update 2.${presetId}`,
               `Update Preset 2.${presetId} ${flag}`,
@@ -780,7 +812,7 @@ export function Ma2FullSurface({
           onConfirmDelete={(presetId) => {
             sendImmediate(
               `Delete 2.${presetId}`,
-              `Delete Preset 2.${presetId} /nc`,
+              `Delete Preset 2.${presetId} /noconfirm`,
             );
             setShowfile((prev) => ({
               ...prev,

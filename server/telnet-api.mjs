@@ -1,11 +1,19 @@
+/* global process, setTimeout */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { translateTelnetErrorToPlainLanguage } from "../src/lib/plain-error-messages.ts";
-import { parseMa2ListLines } from "../src/lib/showfile-store.ts";
+import {
+  parseMa2ListLines,
+  parseMa2XmlExport,
+} from "../src/lib/showfile-store.ts";
 import {
   connectTelnet,
   disconnectTelnet,
   execTelnetCommand,
   getTelnetStatus,
 } from "../src/lib/telnet-client.ts";
+import { parseListVarPages } from "../src/lib/telnet-protocol.ts";
 
 function sendJson(res, statusCode, payload) {
   res.statusCode = statusCode;
@@ -33,6 +41,57 @@ function readJsonBody(req) {
   });
 }
 
+function findMA2Dir() {
+  const programData = process.env.ProgramData || "C:\\ProgramData";
+  const ma2Root = path.join(programData, "MA Lighting Technologies", "grandma");
+  try {
+    if (fs.existsSync(ma2Root)) {
+      const dirs = fs
+        .readdirSync(ma2Root, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && d.name.startsWith("gma2_V_"))
+        .map((d) => d.name)
+        .sort();
+      if (dirs.length > 0) {
+        return path.join(ma2Root, dirs[dirs.length - 1]);
+      }
+    }
+  } catch {
+    // ignore filesystem read errors
+  }
+  return path.join(ma2Root, "gma2_V_3.9.60");
+}
+
+async function waitForAndConsumeXml(filePath, timeoutMs = 2500) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (fs.existsSync(filePath)) {
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        const xml = fs.readFileSync(filePath, "utf8");
+        fs.unlinkSync(filePath);
+        return xml;
+      } catch {
+        return null;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return null;
+}
+
+function getLocalIpv4Options() {
+  const nets = os.networkInterfaces();
+  const ips = ["127.0.0.1", "2.0.0.1"];
+  for (const list of Object.values(nets)) {
+    for (const iface of list ?? []) {
+      if (iface.family === "IPv4" && !iface.internal && !ips.includes(iface.address)) {
+        ips.push(iface.address);
+      }
+    }
+  }
+  return ips;
+}
+
 export async function handleTelnetApi(req, res) {
   const urlPath = (req.url || "").split("?")[0];
   if (urlPath !== "/api/telnet") {
@@ -40,7 +99,10 @@ export async function handleTelnetApi(req, res) {
   }
 
   if (req.method === "GET") {
-    sendJson(res, 200, getTelnetStatus());
+    sendJson(res, 200, {
+      ...getTelnetStatus(),
+      localIps: getLocalIpv4Options(),
+    });
     return true;
   }
 
@@ -101,19 +163,142 @@ export async function handleTelnetApi(req, res) {
         return true;
       }
 
-      const [fixRes, grpRes, preRes, layRes] = [
-        await execTelnetCommand("List Fixture 1 Thru 300", 2500),
-        await execTelnetCommand("List Group 1 Thru 200", 2500),
-        await execTelnetCommand("List Preset 2.1 Thru 2.120", 2500),
-        await execTelnetCommand("List Layout 1 Thru 20", 2000),
-      ];
+      const ma2Dir = findMA2Dir();
+      const layoutDir = path.join(ma2Dir, "importexport");
+      const patchDir = path.join(ma2Dir, "fixture_layers");
+
+      let layoutXml = null;
+      let patchXml = null;
+      let presetsXml = null;
+      let groupsXml = null;
+
+      // 1. Export Layout 1 XML + Patch XML + Preset/Group XML when running on local onPC / ProgramData
+      if (fs.existsSync(ma2Dir)) {
+        const expLayoutRes = await execTelnetCommand(
+          'Export Layout 1 "vma2_temp_layout" /noconfirm',
+          6000,
+        );
+        if (expLayoutRes.ok) {
+          layoutXml = await waitForAndConsumeXml(
+            path.join(layoutDir, "vma2_temp_layout.xml"),
+            2500,
+          );
+        }
+
+        await execTelnetCommand("CD Root", 1500);
+        await execTelnetCommand("CD EditSetup", 1500);
+        const layerCd = await execTelnetCommand("CD Layers", 1500);
+        if (layerCd.ok && !layerCd.errorMessage) {
+          const expPatch = await execTelnetCommand(
+            'Export 1 Thru 256 "vma2_temp_patch" /noconfirm',
+            8000,
+          );
+          await execTelnetCommand("CD Root", 1500);
+          if (expPatch.ok) {
+            patchXml = await waitForAndConsumeXml(
+              path.join(patchDir, "vma2_temp_patch.xml"),
+              3000,
+            );
+          }
+        } else {
+          await execTelnetCommand("CD Root", 1500);
+        }
+
+        const expPre = await execTelnetCommand(
+          'Export Preset 2.1 Thru 2.120 "vma2_temp_presets" /noconfirm',
+          4000,
+        );
+        if (expPre.ok) {
+          presetsXml = await waitForAndConsumeXml(
+            path.join(layoutDir, "vma2_temp_presets.xml"),
+            2000,
+          );
+        }
+
+        const expGrp = await execTelnetCommand(
+          'Export Group 1 Thru 200 "vma2_temp_groups" /noconfirm',
+          4000,
+        );
+        if (expGrp.ok) {
+          groupsXml = await waitForAndConsumeXml(
+            path.join(layoutDir, "vma2_temp_groups.xml"),
+            2000,
+          );
+        }
+      }
+
+      const parsedLayout = layoutXml ? parseMa2XmlExport(layoutXml) : null;
+      const parsedPatch = patchXml ? parseMa2XmlExport(patchXml) : null;
+      const parsedPresetsXml = presetsXml ? parseMa2XmlExport(presetsXml) : null;
+      const parsedGroupsXml = groupsXml ? parseMa2XmlExport(groupsXml) : null;
+
+      // Merge Patch fixture names into Layout XY fixtures
+      let fixtures = parsedLayout?.fixtures ?? parsedPatch?.fixtures ?? [];
+      if (fixtures.length > 0 && parsedPatch && parsedPatch.patchNames.size > 0) {
+        fixtures = fixtures.map((f) => {
+          const meta = parsedPatch.patchNames.get(f.id);
+          return meta
+            ? {
+                ...f,
+                name: meta.name,
+                layer: meta.layer,
+                fixtureType: meta.fixtureType,
+              }
+            : f;
+        });
+      }
+
+      // 2. Fallback to Telnet `List` over LAN when local XML export isn't accessible
+      let textFixtures = [];
+      let groups = parsedGroupsXml?.groups ?? [];
+      let presets = parsedPresetsXml?.presets ?? [];
+      let layouts = parsedLayout?.layoutName
+        ? [{ id: 1, name: parsedLayout.layoutName }]
+        : [];
+
+      if (fixtures.length === 0) {
+        const fixRes = await execTelnetCommand("List Fixture 1 Thru 300", 2500);
+        textFixtures = parseMa2ListLines(
+          "fixture",
+          fixRes.rawOutput ?? fixRes.replyLine,
+        );
+      }
+      if (groups.length === 0) {
+        const grpRes = await execTelnetCommand("List Group 1 Thru 200", 2500);
+        groups = parseMa2ListLines("group", grpRes.rawOutput ?? grpRes.replyLine);
+      }
+      if (presets.length === 0) {
+        const preRes = await execTelnetCommand(
+          "List Preset 2.1 Thru 2.120",
+          2500,
+        );
+        presets = parseMa2ListLines(
+          "preset",
+          preRes.rawOutput ?? preRes.replyLine,
+        );
+      }
+      if (layouts.length === 0) {
+        const layRes = await execTelnetCommand("List Layout 1 Thru 20", 2000);
+        layouts = parseMa2ListLines(
+          "layout",
+          layRes.rawOutput ?? layRes.replyLine,
+        );
+      }
+
+      const varRes = await execTelnetCommand("ListVar", 2000);
+      const activePages = parseListVarPages(
+        varRes.rawOutput ?? varRes.replyLine,
+      );
 
       sendJson(res, 200, {
         ok: true,
-        fixtures: parseMa2ListLines("fixture", fixRes.rawOutput ?? fixRes.replyLine),
-        groups: parseMa2ListLines("group", grpRes.rawOutput ?? grpRes.replyLine),
-        presets: parseMa2ListLines("preset", preRes.rawOutput ?? preRes.replyLine),
-        layouts: parseMa2ListLines("layout", layRes.rawOutput ?? layRes.replyLine),
+        syncMode: layoutXml || patchXml ? "xml-export" : "telnet-list",
+        fixtures,
+        textFixtures,
+        groups,
+        presets,
+        layouts,
+        activePages,
       });
       return true;
     }

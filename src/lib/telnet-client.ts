@@ -13,6 +13,7 @@ export interface TelnetSessionStatus {
   port: number;
   username: string;
   prompt: string;
+  luaAllowed: boolean;
   lastError: string | null;
 }
 
@@ -42,6 +43,7 @@ interface InternalTelnetSession {
   port: number;
   username: string;
   prompt: string;
+  luaAllowed: boolean;
   lastError: string | null;
   queue: Promise<unknown>;
   dataListeners: Set<(chunk: string) => void>;
@@ -60,6 +62,7 @@ function getSession(): InternalTelnetSession {
       port: 30000,
       username: "administrator",
       prompt: "[Fixture]>",
+      luaAllowed: true,
       lastError: null,
       queue: Promise.resolve(),
       dataListeners: new Set(),
@@ -77,6 +80,7 @@ export function getTelnetStatus(): TelnetSessionStatus {
     port: s.port,
     username: s.username,
     prompt: s.prompt,
+    luaAllowed: s.luaAllowed,
     lastError: s.lastError,
   };
 }
@@ -97,36 +101,38 @@ export function disconnectTelnet(): TelnetSessionStatus {
   return getTelnetStatus();
 }
 
-function collectUntil(
+function sendRawCommandAndCollect(
   session: InternalTelnetSession,
-  predicate: (accumulated: string) => boolean,
+  socket: net.Socket,
+  cmd: string,
   timeoutMs: number,
-): Promise<string> {
+): Promise<{ text: string; timedOut: boolean }> {
   return new Promise((resolve) => {
     let buffer = "";
     let settled = false;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const finish = () => {
+    const finish = (timedOut: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(hardTimer);
       if (settleTimer) clearTimeout(settleTimer);
       session.dataListeners.delete(onChunk);
-      resolve(buffer);
+      resolve({ text: buffer, timedOut });
     };
 
     const onChunk = (text: string) => {
       buffer += text;
-      if (predicate(buffer)) {
+      // Match MA2Client.js: prompt readiness detected by '>'
+      if (buffer.includes(">")) {
         if (settleTimer) clearTimeout(settleTimer);
-        // Short 25ms coalesce window for trailing lines after prompt
-        settleTimer = setTimeout(finish, 25);
+        settleTimer = setTimeout(() => finish(false), 30);
       }
     };
 
-    const hardTimer = setTimeout(finish, timeoutMs);
+    const hardTimer = setTimeout(() => finish(true), timeoutMs);
     session.dataListeners.add(onChunk);
+    socket.write(`${cmd}\r\n`);
   });
 }
 
@@ -137,7 +143,14 @@ export async function connectTelnet(
   const port = Number.isFinite(input.port) && input.port > 0 ? input.port : 30000;
   const username = (input.username ?? "").trim();
   const password = input.password ?? "";
-  const timeoutMs = input.timeoutMs ?? 4000;
+  const timeoutMs = input.timeoutMs ?? 5000;
+
+  if (/["';\\]/.test(username) || /["';\\]/.test(password)) {
+    const s = getSession();
+    s.state = "failed";
+    s.lastError = "Username/password tidak boleh mengandung tanda kutip, titik koma, atau backslash.";
+    return getTelnetStatus();
+  }
 
   disconnectTelnet();
 
@@ -151,6 +164,7 @@ export async function connectTelnet(
   return new Promise((resolve) => {
     const socket = new net.Socket();
     let connectResolved = false;
+    let initialBanner = "";
 
     const failConnect = (reason: string) => {
       if (connectResolved) return;
@@ -170,18 +184,22 @@ export async function connectTelnet(
 
     socket.once("timeout", () => {
       failConnect(
-        `Timeout menghubungi ${host}:${port}. Pastikan grandMA2 menyala dan Remote Command Line Telnet aktif.`,
+        `Connection timed out contacting ${host}:${port}. Pastikan grandMA2 berjalan dan Telnet aktif.`,
       );
     });
 
-    socket.once("error", (err) => {
+    socket.once("error", (err: NodeJS.ErrnoException) => {
+      let msg = err.message;
+      if (err.code === "ECONNREFUSED") {
+        msg = `Connection refused (${host}:${port}) — grandMA2 tidak berjalan atau fitur Telnet dimatikan.`;
+      } else if (err.code === "EHOSTUNREACH" || err.code === "ENETUNREACH") {
+        msg = `No route to host (${host}) — cek kabel LAN / Wi-Fi / subnet.`;
+      }
       if (!connectResolved) {
-        failConnect(
-          `Gagal koneksi ke ${host}:${port}: ${err.message}`,
-        );
+        failConnect(msg);
       } else {
         session.state = "disconnected";
-        session.lastError = err.message;
+        session.lastError = msg;
         session.socket = null;
       }
     });
@@ -198,6 +216,9 @@ export async function connectTelnet(
     socket.on("data", (chunk: Buffer) => {
       const text = stripTelnetIac(chunk);
       if (!text) return;
+      if (!connectResolved) {
+        initialBanner += text;
+      }
       for (const listener of session.dataListeners) {
         listener(text);
       }
@@ -207,58 +228,87 @@ export async function connectTelnet(
       socket.setTimeout(0);
       session.socket = socket;
 
-      const bannerRaw = await collectUntil(
-        session,
-        (buf) => {
-          const parsed = parseMa2TelnetOutput(buf);
-          return parsed.needsLogin || Boolean(parsed.prompt);
-        },
-        1500,
-      );
+      // Match MA2Client.js handshake: wait briefly for banner, login, then SelectDrive 1
+      await new Promise((r) => setTimeout(r, 200));
 
-      const banner = parseMa2TelnetOutput(bannerRaw);
+      const bannerParsed = parseMa2TelnetOutput(initialBanner);
+      if (bannerParsed.remoteDisabled) {
+        failConnect(
+          "Remote commandline disabled — aktifkan Telnet di Setup › Console › Global Settings › Remotes.",
+        );
+        return;
+      }
 
-      if (banner.needsLogin) {
-        if (!username) {
+      if (username) {
+        const loginCmd = `login "${username}" "${password}"`;
+        const loginRes = await sendRawCommandAndCollect(
+          session,
+          socket,
+          loginCmd,
+          3000,
+        );
+        const loginParsed = parseMa2TelnetOutput(loginRes.text, loginCmd);
+
+        if (loginParsed.remoteDisabled) {
           failConnect(
-            "grandMA2 meminta login. Isi Username (contoh: administrator) dan Password (contoh: admin).",
+            "Remote commandline disabled — aktifkan Telnet Login di grandMA2 Setup.",
           );
           return;
         }
-
-        const loginCmd = password
-          ? `login "${username}" "${password}"`
-          : `login "${username}"`;
-
-        const waitLogin = collectUntil(
-          session,
-          (buf) => {
-            const p = parseMa2TelnetOutput(buf, loginCmd);
-            return Boolean(p.prompt) || Boolean(p.errorLine) || p.needsLogin;
-          },
-          2000,
-        );
-        socket.write(`${loginCmd}\r\n`);
-        const loginReplyRaw = await waitLogin;
-        const loginReply = parseMa2TelnetOutput(loginReplyRaw, loginCmd);
-
+        if (loginParsed.isGuestLogin) {
+          failConnect(
+            "Login sebagai guest ditolak untuk kontrol penuh. Gunakan user administrator.",
+          );
+          return;
+        }
         if (
-          loginReply.errorLine ||
-          (loginReply.needsLogin && !loginReply.prompt)
+          loginParsed.errorLine ||
+          (loginParsed.needsLogin && !loginParsed.hasPrompt)
         ) {
           failConnect(
-            loginReply.errorLine ??
-              `Login Telnet ditolak oleh ${host}:${port}. Cek username/password.`,
+            loginParsed.errorLine ??
+              `Login Telnet ditolak oleh ${host}:${port}. Cek username & password.`,
           );
           return;
         }
-
-        if (loginReply.prompt) {
-          session.prompt = loginReply.prompt;
-        }
-      } else if (banner.prompt) {
-        session.prompt = banner.prompt;
       }
+
+      // SelectDrive 1 confirms live prompt & prepares internal drive for XML Export
+      const driveRes = await sendRawCommandAndCollect(
+        session,
+        socket,
+        "SelectDrive 1",
+        2500,
+      );
+      const driveParsed = parseMa2TelnetOutput(driveRes.text, "SelectDrive 1");
+
+      if (!driveParsed.hasPrompt) {
+        failConnect(
+          "GrandMA2 tidak merespons prompt CLI. Pastikan jendela Setup / Patch ditutup.",
+        );
+        return;
+      }
+
+      if (driveParsed.isSetupBlocked) {
+        failConnect(
+          "GrandMA2 sedang berada di menu Setup / Patch. Tutup Setup terlebih dahulu agar perintah remote bisa masuk.",
+        );
+        return;
+      }
+
+      if (driveParsed.prompt) {
+        session.prompt = driveParsed.prompt;
+      }
+
+      // Probe Lua rights cleanly (read-only)
+      const luaProbe = await sendRawCommandAndCollect(
+        session,
+        socket,
+        "Lua 'local v=1'",
+        1200,
+      );
+      const luaParsed = parseMa2TelnetOutput(luaProbe.text, "Lua 'local v=1'");
+      session.luaAllowed = !luaParsed.errorLine;
 
       session.state = "connected";
       session.lastError = null;
@@ -270,12 +320,12 @@ export async function connectTelnet(
 
 export function execTelnetCommand(
   command: string,
-  timeoutMs = 1500,
+  timeoutMs = 3000,
 ): Promise<ExecTelnetResult> {
   const session = getSession();
   const run = async (): Promise<ExecTelnetResult> => {
     const start = Date.now();
-    const cmd = command.trim();
+    const cmd = command.trim().replace(/[\r\n]/g, " ");
 
     if (!cmd) {
       return {
@@ -304,28 +354,50 @@ export function execTelnetCommand(
         replyLine: "Sesi Telnet belum terhubung ke grandMA2.",
         errorMessage:
           session.lastError ??
-          "Klik Hubungkan di panel koneksi Telnet terlebih dahulu.",
+          "Klik Simulasi / Hubungkan di bar atas untuk membuka koneksi Telnet.",
         latencyMs: Math.max(1, Date.now() - start),
         prompt: session.prompt,
       };
     }
 
-    const waiter = collectUntil(
+    const { text, timedOut } = await sendRawCommandAndCollect(
       session,
-      (buf) => {
-        const parsed = parseMa2TelnetOutput(buf, cmd);
-        return Boolean(parsed.prompt) || Boolean(parsed.errorLine);
-      },
+      socket,
+      cmd,
       timeoutMs,
     );
-
-    socket.write(`${cmd}\r\n`);
-    const rawReply = await waiter;
     const latencyMs = Math.max(1, Date.now() - start);
-    const parsed = parseMa2TelnetOutput(rawReply, cmd);
+    const parsed = parseMa2TelnetOutput(text, cmd);
 
     if (parsed.prompt) {
       session.prompt = parsed.prompt;
+    }
+
+    if (parsed.isSetupBlocked) {
+      return {
+        ok: false,
+        status: "ERROR",
+        command: cmd,
+        replyLine: "Console sedang di menu Setup / Patch.",
+        errorMessage:
+          "GrandMA2 sedang di menu Setup / Patch yang memblokir perintah remote.",
+        rawOutput: parsed.cleanText,
+        latencyMs,
+        prompt: session.prompt,
+      };
+    }
+
+    if (timedOut && !parsed.hasPrompt) {
+      return {
+        ok: false,
+        status: "ERROR",
+        command: cmd,
+        replyLine: `Timeout (${timeoutMs}ms) menunggu balasan grandMA2.`,
+        errorMessage: `Perintah timeout (${timeoutMs}ms). Pastikan menu Setup/Patch tertutup.`,
+        rawOutput: parsed.cleanText,
+        latencyMs,
+        prompt: session.prompt,
+      };
     }
 
     if (parsed.errorLine) {
@@ -334,6 +406,7 @@ export function execTelnetCommand(
         status: "ERROR",
         command: cmd,
         replyLine: parsed.errorLine,
+        rawOutput: parsed.cleanText,
         errorMessage: parsed.errorLine,
         latencyMs,
         prompt: session.prompt,
