@@ -8,7 +8,6 @@ import {
   Lock,
   Maximize2,
   Minimize2,
-  Radio,
   Scan,
   Sliders,
   Terminal,
@@ -16,6 +15,12 @@ import {
   Vibrate,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConnectionStatusBanner } from "@/components/virtual-console/connection-status-banner";
+import {
+  evaluateControlDispatch,
+  MOCK_CONNECTION_PROFILES,
+  type TelnetConnectionState,
+} from "@/lib/connection-status";
 import {
   flattenLayoutControls,
   type SurfaceFitMode,
@@ -31,13 +36,19 @@ interface DispatchLogItem {
   time: string;
   controlName: string;
   command: string;
-  status: "STUB_SENT" | "UNMAPPED";
+  status: "EXECUTED" | "BLOCKED" | "UNMAPPED";
+  message: string;
 }
 
 export function VirtualConsoleView() {
   const [selectedLayoutId, setSelectedLayoutId] = useState(
     MOCK_CONSOLE_LAYOUTS[0].id,
   );
+  const [selectedProfileId, setSelectedProfileId] = useState(
+    MOCK_CONNECTION_PROFILES[0].id,
+  );
+  const [connectionState, setConnectionState] =
+    useState<TelnetConnectionState>("connected");
   const [fitMode, setFitMode] = useState<SurfaceFitMode>("fit");
   const [showBounds, setShowBounds] = useState(false);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
@@ -53,6 +64,10 @@ export function VirtualConsoleView() {
     MOCK_CONSOLE_LAYOUTS.find((l) => l.id === selectedLayoutId) ??
     MOCK_CONSOLE_LAYOUTS[0];
 
+  const activeProfile =
+    MOCK_CONNECTION_PROFILES.find((p) => p.id === selectedProfileId) ??
+    MOCK_CONNECTION_PROFILES[0];
+
   const controlCount = useMemo(
     () =>
       flattenLayoutControls(activeLayout.root).filter((c) => c.interactive)
@@ -64,20 +79,25 @@ export function VirtualConsoleView() {
     setScalePct(Math.round(scale * 100));
   }, []);
 
-  const handleControlInteract = useCallback((ev: ControlInteractionEvent) => {
-    seqRef.current += 1;
-    const item: DispatchLogItem = {
-      id: seqRef.current,
-      time: new Date().toLocaleTimeString("id-ID", { hour12: false }),
-      controlName: ev.controlName,
-      command:
-        ev.telnetCommand ??
-        `[Lokal UI] ${ev.controlName} (${ev.action}: ${ev.value})`,
-      status: ev.telnetCommand ? "STUB_SENT" : "UNMAPPED",
-    };
-    setLastEvent(item);
-    setHistory((prev) => [item, ...prev].slice(0, 6));
-  }, []);
+  const handleControlInteract = useCallback(
+    (ev: ControlInteractionEvent) => {
+      const dispatch = evaluateControlDispatch(connectionState, ev.telnetCommand);
+      seqRef.current += 1;
+      const item: DispatchLogItem = {
+        id: seqRef.current,
+        time: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+        controlName: ev.controlName,
+        command:
+          ev.telnetCommand ??
+          `[Lokal UI] ${ev.controlName} (${ev.action}: ${ev.value})`,
+        status: dispatch.status,
+        message: dispatch.message,
+      };
+      setLastEvent(item);
+      setHistory((prev) => [item, ...prev].slice(0, 6));
+    },
+    [connectionState],
+  );
 
   const toggleFullscreen = async () => {
     const el = stageRef.current;
@@ -140,11 +160,6 @@ export function VirtualConsoleView() {
               </option>
             ))}
           </select>
-
-          <span className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300">
-            <Radio className="size-3.5" aria-hidden="true" />
-            Telnet Stub · Siap
-          </span>
 
           <Button
             type="button"
@@ -235,6 +250,13 @@ export function VirtualConsoleView() {
         </div>
       </header>
 
+      <ConnectionStatusBanner
+        connectionState={connectionState}
+        profile={activeProfile}
+        onProfileChange={setSelectedProfileId}
+        onStateChange={setConnectionState}
+      />
+
       <TouchOscSurface
         key={activeLayout.id}
         root={activeLayout.root}
@@ -252,10 +274,16 @@ export function VirtualConsoleView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-neutral-300">
             <Terminal className="size-4 text-amber-400" aria-hidden="true" />
-            <span className="font-medium">Pratinjau Perintah Telnet:</span>
+            <span className="font-medium">Status Eksekusi Telnet:</span>
             {lastEvent ? (
-              <code className="rounded bg-black/50 px-2 py-0.5 font-mono text-amber-300">
-                {lastEvent.command}
+              <code
+                className={`rounded bg-black/50 px-2 py-0.5 font-mono ${
+                  lastEvent.status === "BLOCKED"
+                    ? "text-red-300"
+                    : "text-amber-300"
+                }`}
+              >
+                {lastEvent.message}
               </code>
             ) : (
               <span className="text-neutral-400">
