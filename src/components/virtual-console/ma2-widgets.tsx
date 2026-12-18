@@ -158,6 +158,7 @@ export function Ma2VerticalFader({
 }: Ma2VerticalFaderProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const [dragging, setDragging] = useState(false);
   const valueRef = useRef(value);
   useEffect(() => {
     valueRef.current = value;
@@ -196,6 +197,7 @@ export function Ma2VerticalFader({
         e.preventDefault();
         pointerIdRef.current = e.pointerId;
         e.currentTarget.setPointerCapture?.(e.pointerId);
+        setDragging(true);
         const next = updateFromClientY(e.clientY);
         onCommit?.(next);
       }}
@@ -207,12 +209,14 @@ export function Ma2VerticalFader({
       onPointerUp={(e) => {
         if (pointerIdRef.current !== e.pointerId) return;
         pointerIdRef.current = null;
+        setDragging(false);
         const next = updateFromClientY(e.clientY);
         onCommit?.(next);
       }}
       onPointerCancel={(e) => {
         if (pointerIdRef.current === e.pointerId) {
           pointerIdRef.current = null;
+          setDragging(false);
         }
       }}
       onKeyDown={(e) => {
@@ -229,12 +233,12 @@ export function Ma2VerticalFader({
           onCommit?.(next);
         }
       }}
-      className={`touch-none select-none relative overflow-hidden rounded-[5px] border bg-[#030303] focus-visible:outline-2 focus-visible:outline-amber-300 ${borderClass} ${
+      className={`touch-none select-none group relative overflow-hidden rounded-[5px] border bg-[#030303] focus-visible:outline-2 focus-visible:outline-amber-300 ${borderClass} ${
         locked ? "cursor-not-allowed opacity-75" : "cursor-ns-resize"
       } ${className}`}
     >
       {showLabel ? (
-        <span className="pointer-events-none absolute top-1.5 left-0 right-0 z-10 text-center text-[clamp(8px,0.85vw,11px)] text-neutral-300">
+        <span className="pointer-events-none absolute top-2 left-0 right-0 z-10 text-center text-[clamp(9px,0.9vw,12px)] text-neutral-300">
           {label}
         </span>
       ) : null}
@@ -246,7 +250,11 @@ export function Ma2VerticalFader({
         <div className={`h-[6px] w-full rounded-t-[3px] ${capClass}`} />
       </div>
 
-      <span className="pointer-events-none absolute right-1 bottom-1 z-10 font-mono text-[9px] text-amber-200/70">
+      <span
+        className={`pointer-events-none absolute right-1 bottom-1 z-10 rounded bg-black/75 px-1 font-mono text-[9px] text-amber-200 transition-opacity ${
+          dragging ? "opacity-100" : "opacity-0 group-hover:opacity-90"
+        }`}
+      >
         {pct}
       </span>
     </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CornerDownLeft, Delete, Home, Trash2 } from "lucide-react";
 import {
   Ma2ActionsButtonsPage,
   Ma2CustomPage,
@@ -29,15 +28,16 @@ export interface FullSurfaceDispatchEvent {
 interface Ma2FullSurfaceProps {
   locked: boolean;
   onToggleLock: () => void;
-  activePrompt: string;
+  onAppendToken: (token: string) => void;
+  onExecuteBuffer: () => void;
   onDispatchCommand: (ev: FullSurfaceDispatchEvent) => void;
+  onPageChange?: (page: Ma2PageId) => void;
 }
 
 const DEFAULT_FADER_VALUES: Record<string, number> = {
   "spd-1": 0.25,
   "spd-2": 0.25,
   "grand-master": 0.92,
-  // Exec 1-15 curve matching reference visual on first load
   "exec-1-1": 0.45,
   "exec-1-2": 0.52,
   "exec-1-3": 0.58,
@@ -53,7 +53,6 @@ const DEFAULT_FADER_VALUES: Record<string, number> = {
   "exec-1-13": 0.58,
   "exec-1-14": 0.52,
   "exec-1-15": 0.45,
-  // Exec 16-30 curve matching reference visual
   "exec-1-16": 0.46,
   "exec-1-17": 0.4,
   "exec-1-18": 0.34,
@@ -74,8 +73,10 @@ const DEFAULT_FADER_VALUES: Record<string, number> = {
 export function Ma2FullSurface({
   locked,
   onToggleLock,
-  activePrompt,
+  onAppendToken,
+  onExecuteBuffer,
   onDispatchCommand,
+  onPageChange,
 }: Ma2FullSurfaceProps) {
   const [activePage, setActivePage] = useState<Ma2PageId>("main");
   const [maShift, setMaShift] = useState(false);
@@ -108,7 +109,6 @@ export function Ma2FullSurface({
     panInverted: false,
     tiltInverted: false,
   });
-  const [cmdTokens, setCmdTokens] = useState<string[]>([]);
 
   const coalescerRef = useRef<MultiNodeCoalescer<FullSurfaceDispatchEvent> | null>(
     null,
@@ -126,15 +126,23 @@ export function Ma2FullSurface({
     };
   }, []);
 
+  const selectPage = useCallback(
+    (next: Ma2PageId) => {
+      setActivePage(next);
+      onPageChange?.(next);
+    },
+    [onPageChange],
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && activePage !== "main") {
-        setActivePage("main");
+        selectPage("main");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activePage]);
+  }, [activePage, selectPage]);
 
   const sendImmediate = useCallback(
     (name: string, cmd: string, toggleKey?: string) => {
@@ -167,48 +175,6 @@ export function Ma2FullSurface({
     },
     [],
   );
-
-  const appendToken = useCallback((token: string) => {
-    setCmdTokens((prev) => {
-      if (prev.length > 0 && /^[0-9.]$/.test(token)) {
-        const last = prev[prev.length - 1];
-        if (/^[0-9.]+$/.test(last)) {
-          if (token === "." && last.includes(".")) return prev;
-          return [...prev.slice(0, -1), `${last}${token}`];
-        }
-      }
-      return [...prev, token];
-    });
-  }, []);
-
-  const backspaceToken = useCallback(() => {
-    setCmdTokens((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1];
-      if (/^[0-9.]+$/.test(last) && last.length > 1) {
-        return [...prev.slice(0, -1), last.slice(0, -1)];
-      }
-      return prev.slice(0, -1);
-    });
-  }, []);
-
-  const executeBuffer = useCallback(() => {
-    const fullCmd = cmdTokens.join(" ").trim();
-    if (!fullCmd) {
-      dispatchRef.current({
-        nodeId: "please",
-        controlName: "Please",
-        telnetCommand: "Please",
-      });
-      return;
-    }
-    setCmdTokens([]);
-    dispatchRef.current({
-      nodeId: "cmd-buffer",
-      controlName: `Command (${fullCmd})`,
-      telnetCommand: fullCmd,
-    });
-  }, [cmdTokens]);
 
   const ctrl: Ma2ConsoleController = {
     locked,
@@ -316,122 +282,56 @@ export function Ma2FullSurface({
       );
     },
     onImmediateCommand: sendImmediate,
-    onTokenKey: (token) => appendToken(token),
-    onExecuteBuffer: executeBuffer,
-    onSelectPage: (page) => setActivePage(page),
+    onTokenKey: onAppendToken,
+    onExecuteBuffer,
+    onSelectPage: selectPage,
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      {/* Top compact page & syntax buffer bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-[#0a0b0e] px-3 py-1.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActivePage("main")}
-            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
-              activePage === "main"
-                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                : "text-neutral-300 hover:bg-neutral-800"
-            }`}
-          >
-            <Home className="size-3" />
-            Main
-          </button>
-          <span className="font-mono text-[11px] text-neutral-400">
-            Fdpg {execTheme === "fixed" ? "20 (Fixed)" : faderPage} · Bnpg{" "}
-            {execTheme === "fixed" ? "20" : buttonPage} · Chpg {channelPage} ·
-            Screen {screenNumber} · Enc:{" "}
-            <strong className="text-amber-300 uppercase">{precision}</strong>
-          </span>
-        </div>
-
-        <div className="flex flex-1 items-center justify-end gap-1.5 min-w-[240px]">
-          <div className="flex flex-1 max-w-md items-center gap-1.5 rounded border border-neutral-800 bg-black px-2.5 py-1 font-mono text-[11px]">
-            <span className="shrink-0 text-amber-500">{activePrompt}</span>
-            <span className="truncate text-neutral-100">
-              {cmdTokens.length > 0
-                ? cmdTokens.join(" ")
-                : "Ketuk keypad / tombol untuk merangkai perintah..."}
-            </span>
+    <div className="flex flex-1 w-full items-center justify-center overflow-x-auto bg-black p-1 sm:p-2">
+      <div className="mx-auto aspect-[16/10] min-h-[430px] w-full min-w-[760px] md:min-w-0 max-w-[min(100%,calc((100vh-58px)*1.6))] rounded-xl border border-[#7c4d0d] bg-black p-2 shadow-[0_0_40px_rgba(245,158,11,0.06)]">
+        <div className="flex h-full gap-2">
+          {/* Main Interactive Page Stage */}
+          <div className="min-w-0 flex-1">
+            {activePage === "main" ? (
+              <Ma2MainPage ctrl={ctrl} />
+            ) : activePage === "encoder" ? (
+              <Ma2EncoderPage ctrl={ctrl} />
+            ) : activePage === "exec-1-15" ? (
+              <Ma2ExecFadersPage ctrl={ctrl} startExec={1} />
+            ) : activePage === "exec-16-30" ? (
+              <Ma2ExecFadersPage ctrl={ctrl} startExec={16} />
+            ) : activePage === "actions-buttons" ? (
+              <Ma2ActionsButtonsPage ctrl={ctrl} />
+            ) : activePage === "pos-maker" ? (
+              <Ma2PosMakerPage ctrl={ctrl} />
+            ) : activePage === "masters" ? (
+              <Ma2MastersPage ctrl={ctrl} />
+            ) : (
+              <Ma2CustomPage ctrl={ctrl} />
+            )}
           </div>
-          {cmdTokens.length > 0 ? (
-            <>
-              <button
-                type="button"
-                onClick={backspaceToken}
-                title="Hapus token terakhir"
-                className="inline-flex h-7 items-center gap-1 rounded border border-neutral-700 bg-neutral-900 px-2 text-[11px] text-neutral-300 hover:bg-neutral-800"
-              >
-                <Delete className="size-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setCmdTokens([])}
-                title="Kosongkan Command Buffer"
-                className="inline-flex h-7 items-center gap-1 rounded border border-neutral-700 bg-neutral-900 px-2 text-[11px] text-neutral-300 hover:bg-neutral-800"
-              >
-                <Trash2 className="size-3" />
-              </button>
-              <button
-                type="button"
-                onClick={executeBuffer}
-                className="inline-flex h-7 items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/20 px-2.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/30"
-              >
-                <CornerDownLeft className="size-3" />
-                Please
-              </button>
-            </>
-          ) : null}
-        </div>
-      </div>
 
-      {/* Tablet-like 16:10 TouchOSC Bezel Surface */}
-      <div className="w-full overflow-x-auto rounded-2xl border-2 border-neutral-800 bg-black p-1.5 shadow-2xl">
-        <div className="mx-auto aspect-[16/10] min-h-[420px] w-full min-w-[760px] md:min-w-0 max-w-[min(1400px,calc((100vh-235px)*1.6))] rounded-xl border border-[#7c4d0d] bg-black p-2">
-          <div className="flex h-full gap-2">
-            {/* Main Interactive Page Stage */}
-            <div className="min-w-0 flex-1">
-              {activePage === "main" ? (
-                <Ma2MainPage ctrl={ctrl} />
-              ) : activePage === "encoder" ? (
-                <Ma2EncoderPage ctrl={ctrl} />
-              ) : activePage === "exec-1-15" ? (
-                <Ma2ExecFadersPage ctrl={ctrl} startExec={1} />
-              ) : activePage === "exec-16-30" ? (
-                <Ma2ExecFadersPage ctrl={ctrl} startExec={16} />
-              ) : activePage === "actions-buttons" ? (
-                <Ma2ActionsButtonsPage ctrl={ctrl} />
-              ) : activePage === "pos-maker" ? (
-                <Ma2PosMakerPage ctrl={ctrl} />
-              ) : activePage === "masters" ? (
-                <Ma2MastersPage ctrl={ctrl} />
-              ) : (
-                <Ma2CustomPage ctrl={ctrl} />
-              )}
-            </div>
-
-            {/* Persistent Right TouchOSC Sidebar */}
-            <Ma2Sidebar
-              activePage={activePage}
-              onSelectPage={setActivePage}
-              execTheme={execTheme}
-              onToggleExecTheme={() =>
-                setExecTheme((t) => (t === "dynamic" ? "fixed" : "dynamic"))
-              }
-              screenNumber={screenNumber}
-              onChangeScreen={(delta) => {
-                const next = Math.max(1, Math.min(6, screenNumber + delta));
-                setScreenNumber(next);
-                sendImmediate(`Screen ${next}`, `View ${next}`);
-              }}
-              faderPage={faderPage}
-              buttonPage={buttonPage}
-              onChangeFaderPage={ctrl.onChangeFaderPage}
-              onChangeButtonPage={ctrl.onChangeButtonPage}
-              locked={locked}
-            />
-          </div>
+          {/* Persistent Right TouchOSC Sidebar */}
+          <Ma2Sidebar
+            activePage={activePage}
+            onSelectPage={selectPage}
+            execTheme={execTheme}
+            onToggleExecTheme={() =>
+              setExecTheme((t) => (t === "dynamic" ? "fixed" : "dynamic"))
+            }
+            screenNumber={screenNumber}
+            onChangeScreen={(delta) => {
+              const next = Math.max(1, Math.min(6, screenNumber + delta));
+              setScreenNumber(next);
+              sendImmediate(`Screen ${next}`, `View ${next}`);
+            }}
+            faderPage={faderPage}
+            buttonPage={buttonPage}
+            onChangeFaderPage={ctrl.onChangeFaderPage}
+            onChangeButtonPage={ctrl.onChangeButtonPage}
+            locked={locked}
+          />
         </div>
       </div>
     </div>

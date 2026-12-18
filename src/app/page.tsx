@@ -3,13 +3,12 @@ import { VirtualConsoleView } from "@/components/virtual-console/virtual-console
 
 export const metadata: Metadata = {
   title: "Virtual Console grandMA2",
-  description:
-    "Remote konsol virtual grandMA2 ringan berbasis layout TouchOSC & Telnet langsung tanpa database.",
+  description: "TouchOSC-style grandMA2 Telnet Virtual Console.",
 };
 
 export default function Home() {
   return (
-    <main id="main-content" className="mx-auto max-w-[1600px] p-2 sm:p-4">
+    <main id="main-content" className="min-h-screen w-full bg-black text-neutral-100">
       <VirtualConsoleView />
     </main>
   );

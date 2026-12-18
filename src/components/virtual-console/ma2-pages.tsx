@@ -505,27 +505,27 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           </div>
 
           {/* Right: Giant DIM Encoder + MA2 Badge & B.O */}
-          <div className="flex flex-col items-center justify-between gap-1.5">
-            <div className="flex flex-1 items-center justify-center p-0.5 w-full">
+          <div className="flex flex-col items-center justify-between gap-1">
+            <div className="flex flex-1 w-full items-center justify-center p-0.5">
               <Ma2RotaryEncoder
                 label="DIM"
                 value={encoderValues["dim"] ?? 0.5}
                 precision={ctrl.precision}
                 locked={locked}
-                className="h-full max-h-[170px]"
+                className="h-full max-h-[175px]"
                 onStep={(d, next) =>
                   ctrl.onEncoderStep("dim", "DIM", "Dim", d, next)
                 }
               />
             </div>
-            <div className="flex w-full items-center justify-between gap-1.5 px-1">
-              <div className="flex items-center gap-1.5">
-                <div className="leading-none">
-                  <div className="text-[clamp(14px,1.9vw,24px)] font-light tracking-wider text-[#f59e0b]">
+            <div className="grid w-full grid-cols-[1fr_25%] items-center gap-1.5">
+              <div className="flex items-center justify-center gap-2">
+                <div className="text-center leading-none">
+                  <div className="text-[clamp(15px,2vw,26px)] font-light tracking-wider text-[#f59e0b]">
                     MA2
                   </div>
-                  <div className="text-[7px] tracking-widest text-neutral-400">
-                    TOUCHOSC FULL UI
+                  <div className="mt-0.5 text-[7px] tracking-widest text-neutral-400">
+                    VIRTUAL CONSOLE
                   </div>
                 </div>
                 <button
@@ -544,14 +544,14 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 onPress={() =>
                   ctrl.onImmediateCommand("Blackout", "Blackout", "blackout")
                 }
-                className="h-9 w-16"
+                className="h-9 w-full"
               />
             </div>
           </div>
         </div>
 
         {/* LOWER SECTION: Time/Store | Numpad + Please | Full/D-Pad | GrandMaster Fader */}
-        <div className="grid flex-1 grid-cols-[19%_43%_27%_1fr] gap-1.5">
+        <div className="grid flex-1 grid-cols-[19%_43%_1fr] gap-1.5">
           {/* Time/Esc, Edit/Oops, Update/Clear + Store */}
           <div className="flex flex-col gap-1">
             <div className="grid flex-1 grid-cols-2 grid-rows-3 gap-1">
@@ -591,7 +591,7 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               variant="olive"
               locked={locked}
               onPress={() => ctrl.onTokenKey("Store")}
-              className="h-[23%]"
+              className="h-[22%]"
             />
           </div>
 
@@ -619,16 +619,21 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               <Ma2KeyButton label="At" locked={locked} onPress={() => ctrl.onTokenKey("At")} />
             </div>
 
-            <div className="grid h-[23%] grid-cols-[1fr_1fr_2fr] gap-1">
+            <div className="grid h-[22%] grid-cols-[1fr_1fr_2fr] gap-1">
               <Ma2KeyButton
                 label="M A"
                 active={ctrl.maShift}
                 locked={locked}
                 onPress={ctrl.onToggleMaShift}
-                className="font-bold tracking-widest"
+                className="font-bold"
               >
-                <span className="inline-flex gap-0.5 rounded bg-[#f59e0b] px-1.5 py-0.5 text-[10px] font-extrabold text-black">
-                  M A
+                <span className="inline-flex items-center gap-0.5">
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-[2px] bg-[#f59e0b] text-[10px] font-extrabold text-black">
+                    M
+                  </span>
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-[2px] bg-[#f59e0b] text-[10px] font-extrabold text-black">
+                    A
+                  </span>
                 </span>
               </Ma2KeyButton>
               <div />
@@ -640,91 +645,93 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             </div>
           </div>
 
-          {/* Full/Highlt/Solo + D-Pad Cross */}
-          <div className="flex flex-col gap-1.5">
-            <div className="grid h-[22%] grid-cols-3 gap-1">
-              <Ma2KeyButton
-                label="Full"
-                locked={locked}
-                onPress={() => ctrl.onImmediateCommand("Full", "At Full")}
-              />
-              <Ma2KeyButton
-                label="Highlt"
-                active={activeToggles["highlight"]}
-                locked={locked}
-                onPress={() =>
-                  ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")
-                }
-              />
-              <Ma2KeyButton
-                label="Solo"
-                active={activeToggles["solo"]}
-                locked={locked}
-                onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")}
-              />
+          {/* Right block below DIM/MA2/B.O: Full/Highlt/Solo + D-Pad | GM Fader aligned under B.O */}
+          <div className="grid grid-cols-[1fr_25%] gap-1.5">
+            <div className="flex flex-col gap-1.5">
+              <div className="grid h-[22%] grid-cols-3 gap-1">
+                <Ma2KeyButton
+                  label="Full"
+                  locked={locked}
+                  onPress={() => ctrl.onImmediateCommand("Full", "At Full")}
+                />
+                <Ma2KeyButton
+                  label="Highlt"
+                  active={activeToggles["highlight"]}
+                  locked={locked}
+                  onPress={() =>
+                    ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")
+                  }
+                />
+                <Ma2KeyButton
+                  label="Solo"
+                  active={activeToggles["solo"]}
+                  locked={locked}
+                  onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")}
+                />
+              </div>
+
+              <div className="grid flex-1 grid-cols-3 grid-rows-3 gap-1 pt-1">
+                <div />
+                <Ma2KeyButton
+                  label="Up"
+                  locked={locked}
+                  onPress={() =>
+                    ctrl.onImmediateCommand(
+                      "Up",
+                      "Lua 'gma.canbus.hardkey(12,true,false)'",
+                    )
+                  }
+                />
+                <div />
+
+                <Ma2KeyButton
+                  label="Prev"
+                  locked={locked}
+                  onPress={() => ctrl.onImmediateCommand("Prev", "Previous")}
+                />
+                <Ma2KeyButton
+                  label="Set"
+                  locked={locked}
+                  onPress={() => ctrl.onImmediateCommand("Set", "Set")}
+                />
+                <Ma2KeyButton
+                  label="Next"
+                  locked={locked}
+                  onPress={() => ctrl.onImmediateCommand("Next", "Next")}
+                />
+
+                <div />
+                <Ma2KeyButton
+                  label="Down"
+                  locked={locked}
+                  onPress={() =>
+                    ctrl.onImmediateCommand(
+                      "Down",
+                      "Lua 'gma.canbus.hardkey(14,true,false)'",
+                    )
+                  }
+                />
+                <div />
+              </div>
             </div>
 
-            <div className="grid flex-1 grid-cols-3 grid-rows-3 gap-1 pt-2">
-              <div />
-              <Ma2KeyButton
-                label="Up"
-                locked={locked}
-                onPress={() =>
-                  ctrl.onImmediateCommand(
-                    "Up",
-                    "Lua 'gma.canbus.hardkey(12,true,false)'",
-                  )
-                }
-              />
-              <div />
-
-              <Ma2KeyButton
-                label="Prev"
-                locked={locked}
-                onPress={() => ctrl.onImmediateCommand("Prev", "Previous")}
-              />
-              <Ma2KeyButton
-                label="Set"
-                locked={locked}
-                onPress={() => ctrl.onImmediateCommand("Set", "Set")}
-              />
-              <Ma2KeyButton
-                label="Next"
-                locked={locked}
-                onPress={() => ctrl.onImmediateCommand("Next", "Next")}
-              />
-
-              <div />
-              <Ma2KeyButton
-                label="Down"
-                locked={locked}
-                onPress={() =>
-                  ctrl.onImmediateCommand(
-                    "Down",
-                    "Lua 'gma.canbus.hardkey(14,true,false)'",
-                  )
-                }
-              />
-              <div />
-            </div>
+            {/* Grand Master Tall Vertical Fader directly under B.O */}
+            <Ma2VerticalFader
+              label="GM"
+              value={gm}
+              showLabel={false}
+              locked={locked}
+              onChange={(v) => ctrl.onFaderChange("grand-master", v)}
+              onCommit={(v) =>
+                ctrl.onFaderCommit(
+                  "grand-master",
+                  "Grand Master",
+                  `SpecialMaster 2.1 At ${Math.round(v * 100)}`,
+                  v,
+                )
+              }
+            />
           </div>
-
-          {/* Grand Master Tall Vertical Fader */}
-          <Ma2VerticalFader
-            label="GM"
-            value={gm}
-            showLabel={false}
-            locked={locked}
-            onChange={(v) => ctrl.onFaderChange("grand-master", v)}
-            onCommit={(v) =>
-              ctrl.onFaderCommit(
-                "grand-master",
-                "Grand Master",
-                `SpecialMaster 2.1 At ${Math.round(v * 100)}`,
-                v,
-              )
-            }
-          />
         </div>
       </div>
     </div>
