@@ -18,6 +18,7 @@ import {
   type StoreDialogTarget,
 } from "@/components/virtual-console/ma2-store-dialog";
 import {
+  Ma2MobileNav,
   Ma2Sidebar,
   type EncoderPrecision,
   type ExecBankTheme,
@@ -637,9 +638,26 @@ export function Ma2FullSurface({
   };
 
   return (
-    <div className="flex flex-1 w-full items-center justify-center overflow-x-auto bg-black p-1 sm:p-2">
-      <div className="mx-auto aspect-[16/10] min-h-[430px] w-full min-w-[760px] md:min-w-0 max-w-[min(100%,calc((100vh-58px)*1.6))] rounded-xl border border-[#7c4d0d] bg-black p-2 shadow-[0_0_40px_rgba(245,158,11,0.06)]">
-        <div className="flex h-full gap-2">
+    <div className="flex flex-1 w-full flex-col bg-black">
+      {/* Touch-friendly horizontal mobile navigation (< 768px / HP) */}
+      <Ma2MobileNav
+        activePage={activePage}
+        onSelectPage={selectPage}
+        execTheme={execTheme}
+        onToggleExecTheme={() =>
+          setExecTheme((t) => (t === "dynamic" ? "fixed" : "dynamic"))
+        }
+      />
+
+      <div className="flex flex-1 w-full items-stretch md:items-center justify-center overflow-x-auto bg-black p-1 sm:p-2">
+        <div
+          className={`mx-auto flex-1 md:flex-initial w-full rounded-xl border border-[#7c4d0d] bg-black p-1.5 sm:p-2 shadow-[0_0_40px_rgba(245,158,11,0.06)] md:aspect-[16/10] md:min-h-[430px] md:max-w-[min(100%,calc((100vh-66px)*1.6))] ${
+            activePage === "main"
+              ? "min-w-[720px] min-h-[470px] md:min-w-0"
+              : "min-h-[calc(100vh-118px)] md:min-h-[430px]"
+          }`}
+        >
+          <div className="flex h-full gap-2">
           {/* Main Interactive Page Stage */}
           <div className="min-w-0 flex-1">
             {activePage === "main" ? (
@@ -701,6 +719,7 @@ export function Ma2FullSurface({
             locked={locked}
           />
         </div>
+      </div>
       </div>
 
       {/* Store / Overwrite / Merge / Update / Delete / Label Popup */}

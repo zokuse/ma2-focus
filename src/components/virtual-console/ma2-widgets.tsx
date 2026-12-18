@@ -122,11 +122,11 @@ export function Ma2KeyButton({
     >
       {children ?? (
         <>
-          <span className="px-0.5 text-[clamp(9px,1.05vw,15px)] font-normal tracking-tight">
+          <span className="px-1 text-[clamp(11px,1.15vw,15px)] font-medium tracking-tight">
             {label}
           </span>
           {subLabel ? (
-            <span className="text-[clamp(7px,0.75vw,10px)] opacity-80">
+            <span className="text-[clamp(9px,0.85vw,11px)] opacity-85">
               {subLabel}
             </span>
           ) : null}
@@ -533,10 +533,10 @@ export function Ma2PanTiltPad({
             ? "Mode Relatif (mengubah dari nilai terakhir console)"
             : "Mode Absolut (lompat ke sudut koordinat pad)"
         }
-        className={`absolute top-1 left-1 z-10 rounded border px-1.5 py-0.5 text-[9px] font-semibold transition-colors ${
+        className={`absolute top-1.5 left-1.5 z-10 min-h-[30px] rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors ${
           padMode === "rel"
-            ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-            : "border-cyan-500/50 bg-cyan-500/15 text-cyan-200"
+            ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
+            : "border-cyan-500/60 bg-cyan-500/20 text-cyan-200"
         }`}
       >
         {padMode === "rel" ? "REL" : "ABS"}
@@ -553,7 +553,7 @@ export function Ma2PanTiltPad({
 
       {/* Glowing Amber Puck */}
       <div
-        className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f59e0b] shadow-[0_0_10px_#f59e0b]"
+        className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f59e0b] shadow-[0_0_12px_#f59e0b]"
         style={{ left: `${puckLeftPct}%`, top: `${puckTopPct}%` }}
       />
 
@@ -561,25 +561,23 @@ export function Ma2PanTiltPad({
       <button
         type="button"
         onClick={onToggleTiltInvert}
-        className={`absolute top-1 left-1/2 -translate-x-1/2 rounded px-1.5 py-0.5 text-[9px] leading-tight transition-colors ${
+        className={`absolute top-1.5 left-1/2 -translate-x-1/2 rounded-md px-2.5 py-1 text-[10px] leading-tight transition-colors ${
           tiltInverted
-            ? "bg-amber-500/30 font-semibold text-amber-200"
-            : "text-[#f59e0b]/90 hover:bg-amber-500/15"
+            ? "bg-amber-500/35 font-semibold text-amber-200"
+            : "text-[#f59e0b]/95 hover:bg-amber-500/15"
         }`}
       >
-        Tilt
-        <br />
-        Invert
+        Tilt Invert
       </button>
 
       {/* Pan Invert button (mid-left) */}
       <button
         type="button"
         onClick={onTogglePanInvert}
-        className={`absolute top-1/2 left-1 -translate-y-1/2 rounded px-1.5 py-0.5 text-left text-[9px] leading-tight transition-colors ${
+        className={`absolute top-1/2 left-1.5 -translate-y-1/2 rounded-md px-2 py-1.5 text-left text-[10px] leading-tight transition-colors ${
           panInverted
-            ? "bg-amber-500/30 font-semibold text-amber-200"
-            : "text-[#f59e0b]/90 hover:bg-amber-500/15"
+            ? "bg-amber-500/35 font-semibold text-amber-200"
+            : "text-[#f59e0b]/95 hover:bg-amber-500/15"
         }`}
       >
         Pan
@@ -592,13 +590,13 @@ export function Ma2PanTiltPad({
         type="button"
         onClick={onTogglePanLock}
         title={panLocked ? "Buka kunci sumbu Pan" : "Kunci sumbu Pan"}
-        className="absolute top-1/2 right-1.5 flex -translate-y-1/2 flex-col items-center rounded px-1 py-0.5 text-[11px] text-[#f59e0b] hover:bg-amber-500/15"
+        className="absolute top-1/2 right-1.5 flex -translate-y-1/2 flex-col items-center rounded-md px-2 py-1.5 text-xs font-medium text-[#f59e0b] hover:bg-amber-500/15"
       >
         <span>Pan</span>
         {panLocked ? (
-          <Lock className="size-3 text-red-400" />
+          <Lock className="mt-0.5 size-3.5 text-red-400" />
         ) : (
-          <LockOpen className="size-3 text-[#f59e0b]" />
+          <LockOpen className="mt-0.5 size-3.5 text-[#f59e0b]" />
         )}
       </button>
 
@@ -607,13 +605,13 @@ export function Ma2PanTiltPad({
         type="button"
         onClick={onToggleTiltLock}
         title={tiltLocked ? "Buka kunci sumbu Tilt" : "Kunci sumbu Tilt"}
-        className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#f59e0b] hover:bg-amber-500/15"
+        className="absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#f59e0b] hover:bg-amber-500/15"
       >
         <span>Tilt</span>
         {tiltLocked ? (
-          <Lock className="size-3 text-red-400" />
+          <Lock className="size-3.5 text-red-400" />
         ) : (
-          <LockOpen className="size-3 text-[#f59e0b]" />
+          <LockOpen className="size-3.5 text-[#f59e0b]" />
         )}
       </button>
 
@@ -621,7 +619,7 @@ export function Ma2PanTiltPad({
       <button
         type="button"
         onClick={onReset}
-        className="absolute right-1.5 bottom-1 rounded px-1.5 py-0.5 text-right text-[9px] leading-tight text-red-500 hover:bg-red-500/15"
+        className="absolute right-1.5 bottom-1.5 rounded-md border border-red-500/35 bg-red-950/35 px-2.5 py-1 text-right text-[10px] font-medium leading-tight text-red-400 hover:bg-red-900/45"
       >
         Reset
         <br />
@@ -655,6 +653,73 @@ const SIDEBAR_TABS: Array<{ id: Ma2PageId; label: string; sub?: string }> = [
   { id: "actions-buttons", label: "Actions", sub: "Buttons" },
   { id: "masters", label: "Masters" },
 ];
+
+export function Ma2MobileNav({
+  activePage,
+  onSelectPage,
+  execTheme,
+  onToggleExecTheme,
+}: {
+  activePage: Ma2PageId;
+  onSelectPage: (page: Ma2PageId) => void;
+  execTheme: ExecBankTheme;
+  onToggleExecTheme: () => void;
+}) {
+  const showDynamicToggle =
+    activePage === "exec-1-15" ||
+    activePage === "exec-16-30" ||
+    activePage === "actions-buttons";
+
+  return (
+    <nav
+      aria-label="Navigasi Mobile TouchOSC"
+      className="flex md:hidden w-full items-center gap-1.5 overflow-x-auto border-b border-neutral-800 bg-[#08080a] px-2 py-2"
+    >
+      <button
+        type="button"
+        onClick={() => onSelectPage("main")}
+        className={`min-h-[42px] shrink-0 rounded-md border px-3.5 text-xs font-semibold ${
+          activePage === "main"
+            ? "border-[#fde047] bg-[#facc15] text-black"
+            : "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b]"
+        }`}
+      >
+        Main
+      </button>
+      {SIDEBAR_TABS.map((tab) => {
+        const isActive = activePage === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onSelectPage(tab.id)}
+            className={`min-h-[42px] shrink-0 rounded-md border px-3 text-xs font-semibold whitespace-nowrap ${
+              isActive
+                ? "border-[#fde047] bg-[#facc15] text-black"
+                : "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b]"
+            }`}
+          >
+            {tab.label}
+            {tab.sub ? ` ${tab.sub}` : ""}
+          </button>
+        );
+      })}
+      {showDynamicToggle ? (
+        <button
+          type="button"
+          onClick={onToggleExecTheme}
+          className={`min-h-[42px] shrink-0 rounded-md border px-3 text-xs font-semibold ${
+            execTheme === "fixed"
+              ? "border-[#f59e0b] bg-[#573806] text-[#fde047]"
+              : "border-[#2563eb] bg-[#0a1c52] text-[#f59e0b]"
+          }`}
+        >
+          {execTheme === "fixed" ? "Fixed Page 20" : "Dynamic"}
+        </button>
+      ) : null}
+    </nav>
+  );
+}
 
 export function Ma2Sidebar({
   activePage,
@@ -695,7 +760,7 @@ export function Ma2Sidebar({
   return (
     <aside
       aria-label="Navigasi halaman TouchOSC"
-      className="flex h-full w-[clamp(62px,7.5vw,92px)] shrink-0 flex-col justify-between gap-1.5"
+      className="hidden md:flex h-full w-[clamp(76px,8.5vw,104px)] shrink-0 flex-col justify-between gap-1.5"
     >
       {/* Top-right widget: Dynamic/Fixed toggle OR Clock (click returns to Main) */}
       {showDynamicToggle ? (

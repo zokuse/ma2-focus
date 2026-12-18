@@ -100,7 +100,7 @@ export function Ma2StoreDialog({
                       key={s}
                       type="button"
                       onClick={() => setScope(s)}
-                      className={`rounded border px-2 py-0.5 text-[11px] ${
+                      className={`min-h-[38px] rounded-md border px-2.5 text-xs ${
                         scope === s
                           ? "border-amber-400 bg-amber-500/20 font-semibold text-amber-200"
                           : "border-neutral-700 bg-neutral-900 text-neutral-400 hover:text-white"
@@ -113,12 +113,12 @@ export function Ma2StoreDialog({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-neutral-400">Values:</span>
-                <div className="flex gap-1">
+                <span className="text-xs text-neutral-400">Values:</span>
+                <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => setActiveOnly(true)}
-                    className={`rounded border px-2 py-0.5 text-[11px] ${
+                    className={`min-h-[38px] rounded-md border px-3 text-xs ${
                       activeOnly
                         ? "border-amber-400 bg-amber-500/20 font-semibold text-amber-200"
                         : "border-neutral-700 bg-neutral-900 text-neutral-400"
@@ -129,7 +129,7 @@ export function Ma2StoreDialog({
                   <button
                     type="button"
                     onClick={() => setActiveOnly(false)}
-                    className={`rounded border px-2 py-0.5 text-[11px] ${
+                    className={`min-h-[38px] rounded-md border px-3 text-xs ${
                       !activeOnly
                         ? "border-amber-400 bg-amber-500/20 font-semibold text-amber-200"
                         : "border-neutral-700 bg-neutral-900 text-neutral-400"
@@ -141,7 +141,7 @@ export function Ma2StoreDialog({
               </div>
 
               <div className="flex items-center gap-2 pt-1">
-                <label htmlFor="store-preset-label" className="text-[11px] text-neutral-400 shrink-0">
+                <label htmlFor="store-preset-label" className="text-xs text-neutral-400 shrink-0">
                   Label:
                 </label>
                 <input
@@ -149,13 +149,13 @@ export function Ma2StoreDialog({
                   type="text"
                   value={labelName}
                   onChange={(e) => setLabelName(e.target.value)}
-                  className="h-7 flex-1 rounded border border-neutral-700 bg-black px-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  className="h-11 flex-1 rounded-lg border border-neutral-700 bg-black px-3 text-sm text-white focus:border-amber-400 focus:outline-none"
                 />
               </div>
             </div>
 
             {target.occupied ? (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -167,9 +167,9 @@ export function Ma2StoreDialog({
                       labelName,
                     })
                   }
-                  className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-red-500/50 bg-red-950/50 font-semibold text-red-200 hover:bg-red-900/60"
+                  className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg border border-red-500/50 bg-red-950/50 text-xs sm:text-sm font-semibold text-red-200 hover:bg-red-900/60"
                 >
-                  <RefreshCw className="size-3.5" />
+                  <RefreshCw className="size-4" />
                   Overwrite (/o)
                 </button>
                 <button
@@ -183,9 +183,9 @@ export function Ma2StoreDialog({
                       labelName,
                     })
                   }
-                  className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-500/20 font-semibold text-amber-200 hover:bg-amber-500/30"
+                  className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-500/20 text-xs sm:text-sm font-semibold text-amber-200 hover:bg-amber-500/30"
                 >
-                  <Layers className="size-3.5" />
+                  <Layers className="size-4" />
                   Merge (/m)
                 </button>
                 <button
@@ -198,9 +198,9 @@ export function Ma2StoreDialog({
                       activeOnly,
                     })
                   }
-                  className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 text-neutral-200 hover:bg-neutral-800"
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 text-xs text-neutral-200 hover:bg-neutral-800"
                 >
-                  <Trash2 className="size-3.5" />
+                  <Trash2 className="size-4" />
                   Remove (/r)
                 </button>
                 <button
@@ -214,9 +214,9 @@ export function Ma2StoreDialog({
                       labelName: `Pos ${String(target.nextEmptyId).padStart(2, "0")}`,
                     })
                   }
-                  className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-950/40 text-blue-200 hover:bg-blue-900/50"
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-950/40 text-xs text-blue-200 hover:bg-blue-900/50"
                 >
-                  <CopyPlus className="size-3.5" />
+                  <CopyPlus className="size-4" />
                   Slot Kosong (2.{target.nextEmptyId})
                 </button>
               </div>
@@ -232,7 +232,7 @@ export function Ma2StoreDialog({
                     labelName,
                   })
                 }
-                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/20 font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                className="flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/20 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/30"
               >
                 <Check className="size-4" />
                 Store Preset 2.{target.presetId}
