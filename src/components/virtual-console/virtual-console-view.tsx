@@ -10,15 +10,17 @@ import {
   Minimize2,
   Scan,
   Sliders,
-  Terminal,
   Unlock,
   Vibrate,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConnectionStatusBanner } from "@/components/virtual-console/connection-status-banner";
+import {
+  ExecutionLogPanel,
+  type ExecutionLogEntry,
+} from "@/components/virtual-console/execution-log-panel";
 import { LayoutPageNav } from "@/components/virtual-console/layout-page-nav";
 import {
-  evaluateControlDispatch,
   MOCK_CONNECTION_PROFILES,
   type TelnetConnectionState,
 } from "@/lib/connection-status";
@@ -28,19 +30,11 @@ import {
 } from "@/lib/console-geometry";
 import { extractLayoutPages } from "@/lib/layout-pages";
 import { MOCK_CONSOLE_LAYOUTS } from "@/lib/mock-console-layout";
+import { dispatchMockTelnetCommand } from "@/lib/mock-telnet-dispatcher";
 import {
   TouchOscSurface,
   type ControlInteractionEvent,
 } from "@/components/virtual-console/touch-osc-surface";
-
-interface DispatchLogItem {
-  id: number;
-  time: string;
-  controlName: string;
-  command: string;
-  status: "EXECUTED" | "BLOCKED" | "UNMAPPED";
-  message: string;
-}
 
 export function VirtualConsoleView() {
   const [selectedLayoutId, setSelectedLayoutId] = useState(
@@ -52,14 +46,15 @@ export function VirtualConsoleView() {
   );
   const [connectionState, setConnectionState] =
     useState<TelnetConnectionState>("connected");
+  const [simulateError, setSimulateError] = useState(false);
   const [fitMode, setFitMode] = useState<SurfaceFitMode>("fit");
   const [showBounds, setShowBounds] = useState(false);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const [scalePct, setScalePct] = useState(45);
   const [locked, setLocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [lastEvent, setLastEvent] = useState<DispatchLogItem | null>(null);
-  const [history, setHistory] = useState<DispatchLogItem[]>([]);
+  const [lastEvent, setLastEvent] = useState<ExecutionLogEntry | null>(null);
+  const [history, setHistory] = useState<ExecutionLogEntry[]>([]);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
 
@@ -88,23 +83,32 @@ export function VirtualConsoleView() {
   }, []);
 
   const handleControlInteract = useCallback(
-    (ev: ControlInteractionEvent) => {
-      const dispatch = evaluateControlDispatch(connectionState, ev.telnetCommand);
+    async (ev: ControlInteractionEvent) => {
+      const res = await dispatchMockTelnetCommand({
+        connectionState,
+        profile: activeProfile,
+        controlKey: ev.nodeId,
+        controlName: ev.controlName,
+        command: ev.telnetCommand,
+        rawValue: ev.value,
+        simulateConsoleError: simulateError,
+      });
       seqRef.current += 1;
-      const item: DispatchLogItem = {
+      const item: ExecutionLogEntry = {
         id: seqRef.current,
         time: new Date().toLocaleTimeString("id-ID", { hour12: false }),
         controlName: ev.controlName,
-        command:
-          ev.telnetCommand ??
-          `[Lokal UI] ${ev.controlName} (${ev.action}: ${ev.value})`,
-        status: dispatch.status,
-        message: dispatch.message,
+        command: res.command,
+        replyLine: res.replyLine,
+        errorMessage: res.errorMessage,
+        status: res.status,
+        latencyMs: res.latencyMs,
+        prompt: res.prompt,
       };
       setLastEvent(item);
       setHistory((prev) => [item, ...prev].slice(0, 6));
     },
-    [connectionState],
+    [connectionState, activeProfile, simulateError],
   );
 
   const toggleFullscreen = async () => {
@@ -288,50 +292,17 @@ export function VirtualConsoleView() {
         onControlInteract={handleControlInteract}
       />
 
-      <footer className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-neutral-300">
-            <Terminal className="size-4 text-amber-400" aria-hidden="true" />
-            <span className="font-medium">Status Eksekusi Telnet:</span>
-            {lastEvent ? (
-              <code
-                className={`rounded bg-black/50 px-2 py-0.5 font-mono ${
-                  lastEvent.status === "BLOCKED"
-                    ? "text-red-300"
-                    : "text-amber-300"
-                }`}
-              >
-                {lastEvent.message}
-              </code>
-            ) : (
-              <span className="text-neutral-400">
-                Tekan tombol, geser fader, atau putar Dim Wheel pada layout di
-                atas.
-              </span>
-            )}
-          </div>
-          <span className="font-mono text-[11px] text-neutral-400">
-            Sumber UI: {activeLayout.sourceFilename} ({activeLayout.canvasWidth}
-            ×{activeLayout.canvasHeight})
-          </span>
-        </div>
-
-        {history.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 border-t border-neutral-800/80 pt-2">
-            {history.map((item) => (
-              <span
-                key={item.id}
-                className="inline-flex items-center gap-1.5 rounded border border-neutral-800 bg-[#0d0f13] px-2 py-0.5 font-mono text-[11px] text-neutral-300"
-              >
-                <span className="text-neutral-500">{item.time}</span>
-                <span className="text-amber-300">{item.controlName}</span>
-                <span className="text-neutral-500">→</span>
-                <span>{item.command}</span>
-              </span>
-            ))}
-          </div>
-        )}
-      </footer>
+      <ExecutionLogPanel
+        lastEntry={lastEvent}
+        history={history}
+        simulateError={simulateError}
+        onToggleSimulateError={() => setSimulateError((v) => !v)}
+        onClearHistory={() => {
+          setHistory([]);
+          setLastEvent(null);
+        }}
+        sourceLabel={`Sumber UI: ${activeLayout.sourceFilename} (${activeLayout.canvasWidth}×${activeLayout.canvasHeight})`}
+      />
     </div>
   );
 }
