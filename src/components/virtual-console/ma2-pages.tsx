@@ -1,0 +1,1457 @@
+"use client";
+
+import { HelpCircle, Lock, LockOpen } from "lucide-react";
+import {
+  Ma2KeyButton,
+  Ma2PanTiltPad,
+  Ma2RotaryEncoder,
+  Ma2VerticalFader,
+  type EncoderPrecision,
+  type ExecBankTheme,
+  type Ma2PageId,
+} from "@/components/virtual-console/ma2-widgets";
+
+export interface Ma2ConsoleController {
+  locked: boolean;
+  onToggleLock: () => void;
+  maShift: boolean;
+  onToggleMaShift: () => void;
+  precision: EncoderPrecision;
+  onChangePrecision: (p: EncoderPrecision) => void;
+  execTheme: ExecBankTheme;
+  faderPage: number;
+  buttonPage: number;
+  channelPage: number;
+  onChangeFaderPage: (delta: number) => void;
+  onChangeButtonPage: (delta: number) => void;
+  onChangeChannelPage: (delta: number) => void;
+  presetType: string;
+  onSelectPresetType: (preset: string) => void;
+  activeToggles: Record<string, boolean>;
+  faderValues: Record<string, number>;
+  encoderValues: Record<string, number>;
+  panTilt: {
+    pan: number;
+    tilt: number;
+    panLocked: boolean;
+    tiltLocked: boolean;
+    panInverted: boolean;
+    tiltInverted: boolean;
+  };
+  onPanTiltMove: (pan: number, tilt: number) => void;
+  onPanTiltReset: () => void;
+  onTogglePanLock: () => void;
+  onToggleTiltLock: () => void;
+  onTogglePanInvert: () => void;
+  onToggleTiltInvert: () => void;
+  onFaderChange: (key: string, value: number) => void;
+  onFaderCommit: (key: string, label: string, cmd: string, value: number) => void;
+  onEncoderStep: (
+    key: string,
+    label: string,
+    attrName: string,
+    deltaNorm: number,
+    nextVal: number,
+  ) => void;
+  onImmediateCommand: (
+    name: string,
+    cmd: string,
+    toggleKey?: string,
+  ) => void;
+  onTokenKey: (token: string, label?: string) => void;
+  onExecuteBuffer: () => void;
+  onSelectPage: (page: Ma2PageId) => void;
+}
+
+const PRESET_TYPES = [
+  "DIMMER",
+  "POSITION",
+  "GOBO",
+  "COLOR",
+  "BEAM",
+  "FOCUS",
+  "CONTROL",
+  "SHAPERS",
+] as const;
+
+const PRESET_ENCODER_ATTRS: Record<string, [string, string, string, string]> = {
+  DIMMER: ["Dim", "Dim2", "Shutter", "Strobe"],
+  POSITION: ["Pan", "Tilt", "PanFine", "TiltFine"],
+  GOBO: ["Gobo1", "Gobo1Pos", "Gobo2", "Gobo2Pos"],
+  COLOR: ["ColorRGB1", "ColorRGB2", "ColorRGB3", "CTO"],
+  BEAM: ["Iris", "Frost", "Prism1", "Prism1Pos"],
+  FOCUS: ["Zoom", "Focus", "ZoomFine", "FocusFine"],
+  CONTROL: ["Control", "Reset", "Lamp", "Speed"],
+  SHAPERS: ["Blade1A", "Blade1B", "Blade2A", "Blade2B"],
+};
+
+export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
+  const { locked, activeToggles, faderValues, encoderValues } = ctrl;
+  const spd1 = faderValues["spd-1"] ?? 0.3;
+  const spd2 = faderValues["spd-2"] ?? 0.3;
+  const gm = faderValues["grand-master"] ?? 1;
+
+  return (
+    <div className="grid h-full grid-cols-[12%_9%_1fr] gap-1.5">
+      {/* FAR LEFT COLUMN: Page +/- | Spd 01 & 02 | Pause / Go- / Go+ */}
+      <div className="flex flex-col gap-1.5">
+        <div className="grid grid-cols-2 grid-rows-3 gap-1 h-[28%]">
+          <Ma2KeyButton
+            label="Fdpg-"
+            locked={locked}
+            onPress={() => ctrl.onChangeFaderPage(-1)}
+          />
+          <Ma2KeyButton
+            label="Fdpg+"
+            locked={locked}
+            onPress={() => ctrl.onChangeFaderPage(1)}
+          />
+          <Ma2KeyButton
+            label="Bnpg-"
+            locked={locked}
+            onPress={() => ctrl.onChangeButtonPage(-1)}
+          />
+          <Ma2KeyButton
+            label="Bnpg+"
+            locked={locked}
+            onPress={() => ctrl.onChangeButtonPage(1)}
+          />
+          <Ma2KeyButton
+            label="Chpg-"
+            locked={locked}
+            onPress={() => ctrl.onChangeChannelPage(-1)}
+          />
+          <Ma2KeyButton
+            label="Chpg+"
+            locked={locked}
+            onPress={() => ctrl.onChangeChannelPage(1)}
+          />
+        </div>
+
+        <div className="grid flex-1 grid-cols-2 gap-1">
+          <Ma2VerticalFader
+            label="Spd 01"
+            value={spd1}
+            locked={locked}
+            onChange={(v) => ctrl.onFaderChange("spd-1", v)}
+            onCommit={(v) =>
+              ctrl.onFaderCommit(
+                "spd-1",
+                "Spd 01",
+                `SpecialMaster 3.1 At ${Math.round(v * 100)}`,
+                v,
+              )
+            }
+          />
+          <Ma2VerticalFader
+            label="Spd 02"
+            value={spd2}
+            locked={locked}
+            onChange={(v) => ctrl.onFaderChange("spd-2", v)}
+            onCommit={(v) =>
+              ctrl.onFaderCommit(
+                "spd-2",
+                "Spd 02",
+                `SpecialMaster 3.2 At ${Math.round(v * 100)}`,
+                v,
+              )
+            }
+          />
+        </div>
+
+        <div className="grid grid-rows-3 gap-1 h-[27%]">
+          <Ma2KeyButton
+            label="Pause"
+            locked={locked}
+            onPress={() =>
+              ctrl.onImmediateCommand("Master Pause", "Pause Executor 0")
+            }
+          />
+          <Ma2KeyButton
+            label="Go -"
+            locked={locked}
+            onPress={() =>
+              ctrl.onImmediateCommand("Master Go-", "GoBack Executor 0")
+            }
+          />
+          <Ma2KeyButton
+            label="Go +"
+            locked={locked}
+            onPress={() => ctrl.onImmediateCommand("Master Go+", "Go Executor 0")}
+          />
+        </div>
+      </div>
+
+      {/* SECOND COLUMN: ⊙ | Olive Menu Stack | User 1 | User 2 | List */}
+      <div className="flex flex-col gap-1">
+        <Ma2KeyButton
+          label="⊙"
+          variant="dark"
+          locked={locked}
+          onPress={() =>
+            ctrl.onImmediateCommand(
+              "Menu / Home",
+              "Lua 'gma.canbus.hardkey(117,true,false)'",
+            )
+          }
+          className="h-[9%]"
+          title="MA Menu / Tools"
+        />
+        <div className="grid flex-1 grid-rows-6 gap-1">
+          <Ma2KeyButton
+            label="V Keys"
+            variant="olive"
+            active={activeToggles["vkeys"]}
+            locked={locked}
+            onPress={() => ctrl.onSelectPage("actions-buttons")}
+          />
+          <Ma2KeyButton
+            label="MA Tricks"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onTokenKey("MAtricks", "MA Tricks")}
+          />
+          <Ma2KeyButton
+            label="FX"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onTokenKey("Effect", "FX")}
+          />
+          <Ma2KeyButton
+            label="Macros"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onSelectPage("custom")}
+          />
+          <Ma2KeyButton
+            label="Groups"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onSelectPage("encoder")}
+          />
+          <Ma2KeyButton
+            label="X Keys"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onSelectPage("actions-buttons")}
+          />
+        </div>
+        <div className="grid grid-rows-3 gap-1 h-[27%]">
+          <Ma2KeyButton
+            label="User 1"
+            locked={locked}
+            onPress={() =>
+              ctrl.onImmediateCommand(
+                "User 1",
+                "Lua 'gma.canbus.hardkey(118,true,false)'",
+              )
+            }
+          />
+          <Ma2KeyButton
+            label="User 2"
+            locked={locked}
+            onPress={() =>
+              ctrl.onImmediateCommand(
+                "User 2",
+                "Lua 'gma.canbus.hardkey(119,true,false)'",
+              )
+            }
+          />
+          <Ma2KeyButton
+            label="List"
+            locked={locked}
+            onPress={() =>
+              ctrl.onImmediateCommand("List", "List Executor 1 Thru 15")
+            }
+          />
+        </div>
+      </div>
+
+      {/* MAIN CENTER + RIGHT CONSOLE BODY */}
+      <div className="flex flex-col gap-1.5">
+        {/* TOP UTILITY BAR */}
+        <div className="grid h-[9%] grid-cols-[repeat(3,1fr)_0.15fr_repeat(3,1fr)_0.15fr_repeat(3,1fr)_0.15fr_0.95fr] gap-1">
+          <Ma2KeyButton
+            label="Blind"
+            active={activeToggles["blind"]}
+            locked={locked}
+            onPress={() => ctrl.onImmediateCommand("Blind", "Blind", "blind")}
+          />
+          <Ma2KeyButton
+            label="Freeze"
+            active={activeToggles["freeze"]}
+            locked={locked}
+            onPress={() => ctrl.onImmediateCommand("Freeze", "Freeze", "freeze")}
+          />
+          <Ma2KeyButton
+            label="Prvw"
+            active={activeToggles["prvw"]}
+            locked={locked}
+            onPress={() =>
+              ctrl.onImmediateCommand("Preview", "PreviewExecutor", "prvw")
+            }
+          />
+          <div />
+          <Ma2KeyButton
+            label="Assign"
+            locked={locked}
+            onPress={() => ctrl.onTokenKey("Assign")}
+          />
+          <Ma2KeyButton
+            label="Align"
+            locked={locked}
+            onPress={() =>
+              ctrl.onImmediateCommand(
+                "Align",
+                "Lua 'gma.canbus.hardkey(110,true,false)'",
+              )
+            }
+          />
+          <Ma2KeyButton
+            label="Help"
+            locked={locked}
+            onPress={() => ctrl.onTokenKey("Help")}
+          />
+          <div />
+          <Ma2KeyButton
+            label="Tools"
+            locked={locked}
+            onPress={() => ctrl.onTokenKey("Tools")}
+          />
+          <Ma2KeyButton
+            label="Setup"
+            locked={locked}
+            onPress={() => ctrl.onImmediateCommand("Setup", "Menu Setup")}
+          />
+          <Ma2KeyButton
+            label="Backup"
+            locked={locked}
+            onPress={() => ctrl.onImmediateCommand("Backup", "Menu Backup")}
+          />
+          <div />
+          <Ma2KeyButton
+            label="LOCK"
+            variant="red"
+            active={locked}
+            onPress={ctrl.onToggleLock}
+            title={locked ? "Buka Kunci Konsol" : "Kunci Permukaan Konsol"}
+          >
+            <span className="text-[clamp(8px,0.9vw,12px)] font-semibold">
+              {locked ? "LOCKED" : "LOCK"}
+            </span>
+            {locked ? (
+              <Lock className="mt-0.5 size-3.5" />
+            ) : (
+              <LockOpen className="mt-0.5 size-3.5" />
+            )}
+          </Ma2KeyButton>
+        </div>
+
+        {/* MIDDLE SECTION: MATRIX (Left/Center) + DIM ROTARY (Right) */}
+        <div className="grid h-[42%] grid-cols-[1fr_27%] gap-1.5">
+          {/* Left + Center Command Matrix */}
+          <div className="grid grid-cols-[3fr_0.15fr_3fr_0.15fr_1fr] gap-1">
+            {/* Fix/Select/Off .. Go-/Pause/Go+ */}
+            <div className="grid grid-cols-3 grid-rows-4 gap-1">
+              <Ma2KeyButton
+                label="Fix"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Fix")}
+              />
+              <Ma2KeyButton
+                label="Select"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Select")}
+              />
+              <Ma2KeyButton
+                label="Off"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Off")}
+              />
+              <Ma2KeyButton
+                label="Temp"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Temp")}
+              />
+              <Ma2KeyButton
+                label="Top"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Top")}
+              />
+              <Ma2KeyButton
+                label="On"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("On")}
+              />
+              <Ma2KeyButton
+                label="<<<"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("<<<", "<<<")}
+              />
+              <Ma2KeyButton
+                label="Learn"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Learn")}
+              />
+              <Ma2KeyButton
+                label=">>>"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand(">>>", ">>>")}
+              />
+              <Ma2KeyButton
+                label="Go -"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Go -", "GoBack")}
+              />
+              <Ma2KeyButton
+                label="Pause"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Pause", "Pause")}
+              />
+              <Ma2KeyButton
+                label="Go +"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Go +", "Go")}
+              />
+            </div>
+
+            <div />
+
+            {/* View/Effect/Goto .. Chan/Fixture/Group */}
+            <div className="grid grid-cols-3 grid-rows-4 gap-1">
+              <Ma2KeyButton
+                label="View"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("View")}
+              />
+              <Ma2KeyButton
+                label="Effect"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Effect")}
+              />
+              <Ma2KeyButton
+                label="Goto"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Goto")}
+              />
+              <Ma2KeyButton
+                label="Page"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Page")}
+              />
+              <Ma2KeyButton
+                label="Macro"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Macro")}
+              />
+              <Ma2KeyButton
+                label="Preset"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Preset")}
+              />
+              <Ma2KeyButton
+                label="Sequ"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Sequence", "Sequ")}
+              />
+              <Ma2KeyButton
+                label="Cue"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Cue")}
+              />
+              <Ma2KeyButton
+                label="Exec"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Executor", "Exec")}
+              />
+              <Ma2KeyButton
+                label="Chan"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Channel", "Chan")}
+              />
+              <Ma2KeyButton
+                label="Fixture"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Fixture")}
+              />
+              <Ma2KeyButton
+                label="Group"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Group")}
+              />
+            </div>
+
+            <div />
+
+            {/* Delete / Copy / Move */}
+            <div className="grid grid-rows-4 gap-1">
+              <Ma2KeyButton
+                label="Delete"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Delete")}
+              />
+              <Ma2KeyButton
+                label="Copy"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Copy")}
+              />
+              <Ma2KeyButton
+                label="Move"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Move")}
+              />
+              <div />
+            </div>
+          </div>
+
+          {/* Right: Giant DIM Encoder + MA2 Badge & B.O */}
+          <div className="flex flex-col items-center justify-between gap-1.5">
+            <div className="flex flex-1 items-center justify-center p-0.5 w-full">
+              <Ma2RotaryEncoder
+                label="DIM"
+                value={encoderValues["dim"] ?? 0.5}
+                precision={ctrl.precision}
+                locked={locked}
+                className="h-full max-h-[170px]"
+                onStep={(d, next) =>
+                  ctrl.onEncoderStep("dim", "DIM", "Dim", d, next)
+                }
+              />
+            </div>
+            <div className="flex w-full items-center justify-between gap-1.5 px-1">
+              <div className="flex items-center gap-1.5">
+                <div className="leading-none">
+                  <div className="text-[clamp(14px,1.9vw,24px)] font-light tracking-wider text-[#f59e0b]">
+                    MA2
+                  </div>
+                  <div className="text-[7px] tracking-widest text-neutral-400">
+                    TOUCHOSC FULL UI
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => ctrl.onSelectPage("encoder")}
+                  title="Buka halaman Encoder"
+                  className="rounded-full text-neutral-400 hover:text-amber-300"
+                >
+                  <HelpCircle className="size-4" />
+                </button>
+              </div>
+              <Ma2KeyButton
+                label="B.O"
+                active={activeToggles["blackout"]}
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand("Blackout", "Blackout", "blackout")
+                }
+                className="h-9 w-16"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* LOWER SECTION: Time/Store | Numpad + Please | Full/D-Pad | GrandMaster Fader */}
+        <div className="grid flex-1 grid-cols-[19%_43%_27%_1fr] gap-1.5">
+          {/* Time/Esc, Edit/Oops, Update/Clear + Store */}
+          <div className="flex flex-col gap-1">
+            <div className="grid flex-1 grid-cols-2 grid-rows-3 gap-1">
+              <Ma2KeyButton
+                label="Time"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Time")}
+              />
+              <Ma2KeyButton
+                label="Esc"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Esc", "Esc")}
+              />
+              <Ma2KeyButton
+                label="Edit"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Edit")}
+              />
+              <Ma2KeyButton
+                label="Oops"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Oops", "Oops")}
+              />
+              <Ma2KeyButton
+                label="Update"
+                locked={locked}
+                onPress={() => ctrl.onTokenKey("Update")}
+              />
+              <Ma2KeyButton
+                label="Clear"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")}
+              />
+            </div>
+            <Ma2KeyButton
+              label="Store"
+              variant="olive"
+              locked={locked}
+              onPress={() => ctrl.onTokenKey("Store")}
+              className="h-[23%]"
+            />
+          </div>
+
+          {/* Numpad 7..At + MA & Please */}
+          <div className="flex flex-col gap-1">
+            <div className="grid flex-1 grid-cols-4 grid-rows-4 gap-1">
+              <Ma2KeyButton label="7" locked={locked} onPress={() => ctrl.onTokenKey("7")} />
+              <Ma2KeyButton label="8" locked={locked} onPress={() => ctrl.onTokenKey("8")} />
+              <Ma2KeyButton label="9" locked={locked} onPress={() => ctrl.onTokenKey("9")} />
+              <Ma2KeyButton label="+" locked={locked} onPress={() => ctrl.onTokenKey("+")} />
+
+              <Ma2KeyButton label="4" locked={locked} onPress={() => ctrl.onTokenKey("4")} />
+              <Ma2KeyButton label="5" locked={locked} onPress={() => ctrl.onTokenKey("5")} />
+              <Ma2KeyButton label="6" locked={locked} onPress={() => ctrl.onTokenKey("6")} />
+              <Ma2KeyButton label="Thru" locked={locked} onPress={() => ctrl.onTokenKey("Thru")} />
+
+              <Ma2KeyButton label="1" locked={locked} onPress={() => ctrl.onTokenKey("1")} />
+              <Ma2KeyButton label="2" locked={locked} onPress={() => ctrl.onTokenKey("2")} />
+              <Ma2KeyButton label="3" locked={locked} onPress={() => ctrl.onTokenKey("3")} />
+              <Ma2KeyButton label="-" locked={locked} onPress={() => ctrl.onTokenKey("-")} />
+
+              <Ma2KeyButton label="0" locked={locked} onPress={() => ctrl.onTokenKey("0")} />
+              <Ma2KeyButton label="." locked={locked} onPress={() => ctrl.onTokenKey(".")} />
+              <Ma2KeyButton label="If" locked={locked} onPress={() => ctrl.onTokenKey("If")} />
+              <Ma2KeyButton label="At" locked={locked} onPress={() => ctrl.onTokenKey("At")} />
+            </div>
+
+            <div className="grid h-[23%] grid-cols-[1fr_1fr_2fr] gap-1">
+              <Ma2KeyButton
+                label="M A"
+                active={ctrl.maShift}
+                locked={locked}
+                onPress={ctrl.onToggleMaShift}
+                className="font-bold tracking-widest"
+              >
+                <span className="inline-flex gap-0.5 rounded bg-[#f59e0b] px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                  M A
+                </span>
+              </Ma2KeyButton>
+              <div />
+              <Ma2KeyButton
+                label="Please"
+                locked={locked}
+                onPress={ctrl.onExecuteBuffer}
+              />
+            </div>
+          </div>
+
+          {/* Full/Highlt/Solo + D-Pad Cross */}
+          <div className="flex flex-col gap-1.5">
+            <div className="grid h-[22%] grid-cols-3 gap-1">
+              <Ma2KeyButton
+                label="Full"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Full", "At Full")}
+              />
+              <Ma2KeyButton
+                label="Highlt"
+                active={activeToggles["highlight"]}
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")
+                }
+              />
+              <Ma2KeyButton
+                label="Solo"
+                active={activeToggles["solo"]}
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")}
+              />
+            </div>
+
+            <div className="grid flex-1 grid-cols-3 grid-rows-3 gap-1 pt-2">
+              <div />
+              <Ma2KeyButton
+                label="Up"
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand(
+                    "Up",
+                    "Lua 'gma.canbus.hardkey(12,true,false)'",
+                  )
+                }
+              />
+              <div />
+
+              <Ma2KeyButton
+                label="Prev"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Prev", "Previous")}
+              />
+              <Ma2KeyButton
+                label="Set"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Set", "Set")}
+              />
+              <Ma2KeyButton
+                label="Next"
+                locked={locked}
+                onPress={() => ctrl.onImmediateCommand("Next", "Next")}
+              />
+
+              <div />
+              <Ma2KeyButton
+                label="Down"
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand(
+                    "Down",
+                    "Lua 'gma.canbus.hardkey(14,true,false)'",
+                  )
+                }
+              />
+              <div />
+            </div>
+          </div>
+
+          {/* Grand Master Tall Vertical Fader */}
+          <Ma2VerticalFader
+            label="GM"
+            value={gm}
+            showLabel={false}
+            locked={locked}
+            onChange={(v) => ctrl.onFaderChange("grand-master", v)}
+            onCommit={(v) =>
+              ctrl.onFaderCommit(
+                "grand-master",
+                "Grand Master",
+                `SpecialMaster 2.1 At ${Math.round(v * 100)}`,
+                v,
+              )
+            }
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
+  const { locked, activeToggles, encoderValues, presetType, panTilt } = ctrl;
+  const attrs = PRESET_ENCODER_ATTRS[presetType] ?? PRESET_ENCODER_ATTRS.DIMMER;
+
+  return (
+    <div className="flex h-full flex-col gap-2">
+      {/* Top 8 PresetType Tabs */}
+      <div className="grid h-[10%] grid-cols-8 gap-1">
+        {PRESET_TYPES.map((tab) => (
+          <Ma2KeyButton
+            key={tab}
+            label={tab}
+            active={presetType === tab}
+            locked={locked}
+            onPress={() => ctrl.onSelectPresetType(tab)}
+          />
+        ))}
+      </div>
+
+      {/* 4 Giant Rotary Encoders 1..4 */}
+      <div className="grid h-[38%] grid-cols-4 items-center gap-3 px-4 py-1">
+        {[0, 1, 2, 3].map((idx) => {
+          const attr = attrs[idx];
+          const key = `enc-${idx + 1}`;
+          return (
+            <div key={key} className="flex h-full items-center justify-center">
+              <Ma2RotaryEncoder
+                label={String(idx + 1)}
+                subLabel={attr}
+                value={encoderValues[key] ?? 0.5}
+                precision={ctrl.precision}
+                locked={locked}
+                className="h-full max-h-[210px]"
+                onStep={(d, next) =>
+                  ctrl.onEncoderStep(key, `Encoder ${idx + 1} (${attr})`, attr, d, next)
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Middle Action Toolbar Row */}
+      <div className="grid h-[10%] grid-cols-[repeat(6,1fr)_1.4fr_repeat(6,1fr)] gap-1">
+        <Ma2KeyButton
+          label="Normal"
+          active={ctrl.precision === "normal"}
+          locked={locked}
+          onPress={() => ctrl.onChangePrecision("normal")}
+        />
+        <Ma2KeyButton
+          label="Fine"
+          active={ctrl.precision === "fine"}
+          locked={locked}
+          onPress={() => ctrl.onChangePrecision("fine")}
+        />
+        <Ma2KeyButton
+          label="Ultra"
+          active={ctrl.precision === "ultra"}
+          locked={locked}
+          onPress={() => ctrl.onChangePrecision("ultra")}
+        />
+        <Ma2KeyButton
+          label="Esc"
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Esc", "Esc")}
+        />
+        <Ma2KeyButton
+          label="Oops"
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Oops", "Oops")}
+        />
+        <Ma2KeyButton
+          label="Clear"
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")}
+        />
+        <Ma2KeyButton
+          label="Store"
+          variant="olive"
+          locked={locked}
+          onPress={() => ctrl.onTokenKey("Store")}
+        />
+        <Ma2KeyButton
+          label="Full"
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Full", "At Full")}
+        />
+        <Ma2KeyButton
+          label="Highlt"
+          active={activeToggles["highlight"]}
+          locked={locked}
+          onPress={() =>
+            ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")
+          }
+        />
+        <Ma2KeyButton
+          label="Solo"
+          active={activeToggles["solo"]}
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")}
+        />
+        <Ma2KeyButton
+          label="Prev"
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Prev", "Previous")}
+        />
+        <Ma2KeyButton
+          label="Set"
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Set", "Set")}
+        />
+        <Ma2KeyButton
+          label="Next"
+          locked={locked}
+          onPress={() => ctrl.onImmediateCommand("Next", "Next")}
+        />
+      </div>
+
+      {/* Bottom 3 Panels: Blue Groups | XY Pan-Tilt Pad | Position Presets */}
+      <div className="grid flex-1 grid-cols-[1.2fr_0.95fr_1.2fr] gap-2">
+        <div className="grid grid-cols-5 grid-rows-4 gap-1">
+          {Array.from({ length: 20 }, (_, i) => {
+            const num = 1001 + i;
+            return (
+              <Ma2KeyButton
+                key={num}
+                label={`group`}
+                subLabel={String(num)}
+                variant="blue"
+                active={activeToggles[`group-${num}`]}
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand(`Group ${num}`, `Group ${num}`)
+                }
+              />
+            );
+          })}
+        </div>
+
+        <Ma2PanTiltPad
+          pan={panTilt.pan}
+          tilt={panTilt.tilt}
+          panLocked={panTilt.panLocked}
+          tiltLocked={panTilt.tiltLocked}
+          panInverted={panTilt.panInverted}
+          tiltInverted={panTilt.tiltInverted}
+          precision={ctrl.precision}
+          locked={locked}
+          onTogglePanLock={ctrl.onTogglePanLock}
+          onToggleTiltLock={ctrl.onToggleTiltLock}
+          onTogglePanInvert={ctrl.onTogglePanInvert}
+          onToggleTiltInvert={ctrl.onToggleTiltInvert}
+          onMove={ctrl.onPanTiltMove}
+          onReset={ctrl.onPanTiltReset}
+        />
+
+        <div className="grid grid-cols-5 grid-rows-4 gap-1">
+          {Array.from({ length: 20 }, (_, i) => {
+            const num = i + 1;
+            const padded = String(num).padStart(2, "0");
+            return (
+              <Ma2KeyButton
+                key={num}
+                label="position"
+                subLabel={padded}
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand(
+                    `Position ${padded}`,
+                    `At Preset 2.${num}`,
+                  )
+                }
+              />
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Ma2ExecFadersPage({
+  ctrl,
+  startExec,
+}: {
+  ctrl: Ma2ConsoleController;
+  startExec: 1 | 16;
+}) {
+  const { locked, execTheme, faderValues, faderPage } = ctrl;
+  const targetPage = execTheme === "fixed" ? 20 : faderPage;
+  const keyVariant = execTheme === "fixed" ? "blue" : "dark";
+  const banks = [0, 5, 10];
+
+  return (
+    <div className="grid h-full grid-cols-3 gap-2">
+      {banks.map((bankOffset) => {
+        const nums = Array.from(
+          { length: 5 },
+          (_, i) => startExec + bankOffset + i,
+        );
+        return (
+          <div key={bankOffset} className="flex flex-col gap-1.5">
+            {/* Top 2 button rows per bank */}
+            <div className="grid h-[18%] grid-cols-5 grid-rows-2 gap-1">
+              {nums.map((n) => (
+                <Ma2KeyButton
+                  key={`top1-${n}`}
+                  label={String(n)}
+                  variant={keyVariant}
+                  locked={locked}
+                  onPress={() =>
+                    ctrl.onImmediateCommand(
+                      `Flash Exec ${targetPage}.${n}`,
+                      `Flash Executor ${targetPage}.${n}`,
+                    )
+                  }
+                />
+              ))}
+              {nums.map((n) => (
+                <Ma2KeyButton
+                  key={`top2-${n}`}
+                  label={String(n)}
+                  variant={keyVariant}
+                  locked={locked}
+                  onPress={() =>
+                    ctrl.onImmediateCommand(
+                      `Toggle Exec ${targetPage}.${n}`,
+                      `Toggle Executor ${targetPage}.${n}`,
+                    )
+                  }
+                />
+              ))}
+            </div>
+
+            {/* 5 Vertical Faders inside framed bank container */}
+            <div
+              className={`grid flex-1 grid-cols-5 gap-1.5 rounded-[5px] border p-1 ${
+                execTheme === "fixed" ? "border-[#1d4ed8]" : "border-[#9A6414]"
+              }`}
+            >
+              {nums.map((n) => {
+                const key = `exec-${targetPage}-${n}`;
+                const val = faderValues[key] ?? (0.3 + ((n % 5) * 0.1));
+                return (
+                  <Ma2VerticalFader
+                    key={key}
+                    label={String(n)}
+                    value={val}
+                    theme={execTheme}
+                    showLabel={false}
+                    locked={locked}
+                    onChange={(v) => ctrl.onFaderChange(key, v)}
+                    onCommit={(v) =>
+                      ctrl.onFaderCommit(
+                        key,
+                        `Fader ${targetPage}.${n}`,
+                        `Fader ${targetPage}.${n} At ${Math.round(v * 100)}`,
+                        v,
+                      )
+                    }
+                  />
+                );
+              })}
+            </div>
+
+            {/* Bottom 2 button rows: Exec n and Button Exec 100+n */}
+            <div className="grid h-[18%] grid-cols-5 grid-rows-2 gap-1">
+              {nums.map((n) => (
+                <Ma2KeyButton
+                  key={`bot1-${n}`}
+                  label={String(n)}
+                  variant={keyVariant}
+                  locked={locked}
+                  onPress={() =>
+                    ctrl.onImmediateCommand(
+                      `Go Exec ${targetPage}.${n}`,
+                      `Go Executor ${targetPage}.${n}`,
+                    )
+                  }
+                />
+              ))}
+              {nums.map((n) => {
+                const btnNum = 100 + n;
+                return (
+                  <Ma2KeyButton
+                    key={`bot2-${btnNum}`}
+                    label={String(btnNum)}
+                    variant={keyVariant}
+                    locked={locked}
+                    onPress={() =>
+                      ctrl.onImmediateCommand(
+                        `Exec ${targetPage}.${btnNum}`,
+                        `Go Executor ${targetPage}.${btnNum}`,
+                      )
+                    }
+                  />
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Ma2ActionsButtonsPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
+  const { locked, execTheme, buttonPage } = ctrl;
+  const targetPage = execTheme === "fixed" ? 20 : buttonPage;
+  const keyVariant = execTheme === "fixed" ? "blue" : "dark";
+  const banks = [0, 5, 10];
+  const rowOffsets = [101, 116, 131, 146, 161, 176];
+
+  return (
+    <div className="flex h-full flex-col gap-2">
+      {/* 3 banks x 5 cols x 6 rows = 90 Action Buttons (101..190) */}
+      <div className="grid flex-1 grid-cols-3 gap-2">
+        {banks.map((bankOffset) => (
+          <div key={bankOffset} className="grid grid-cols-5 grid-rows-6 gap-1">
+            {rowOffsets.flatMap((rowStart) =>
+              Array.from({ length: 5 }, (_, c) => {
+                const execNum = rowStart + bankOffset + c;
+                return (
+                  <Ma2KeyButton
+                    key={execNum}
+                    label={String(execNum)}
+                    variant={keyVariant}
+                    locked={locked}
+                    onPress={() =>
+                      ctrl.onImmediateCommand(
+                        `Exec ${targetPage}.${execNum}`,
+                        `Go Executor ${targetPage}.${execNum}`,
+                      )
+                    }
+                  />
+                );
+              }),
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Bottom 2 programming rows */}
+      <div className="grid h-[18%] grid-cols-[repeat(3,0.9fr)_1.2fr_1.4fr_repeat(7,1fr)] gap-1">
+        {/* Col 1-3: Page+/- */}
+        <Ma2KeyButton label="Bnpg+" locked={locked} onPress={() => ctrl.onChangeButtonPage(1)} />
+        <Ma2KeyButton label="Fdpg+" locked={locked} onPress={() => ctrl.onChangeFaderPage(1)} />
+        <Ma2KeyButton label="Chpg+" locked={locked} onPress={() => ctrl.onChangeChannelPage(1)} />
+        <Ma2KeyButton label="Go -" locked={locked} onPress={() => ctrl.onImmediateCommand("Go -", "GoBack")} />
+        <Ma2KeyButton label="Store" variant="olive" locked={locked} onPress={() => ctrl.onTokenKey("Store")} />
+        <Ma2KeyButton label="Oops" locked={locked} onPress={() => ctrl.onImmediateCommand("Oops", "Oops")} />
+        <Ma2KeyButton label="Edit" locked={locked} onPress={() => ctrl.onTokenKey("Edit")} />
+        <Ma2KeyButton label="At" locked={locked} onPress={() => ctrl.onTokenKey("At")} />
+        <Ma2KeyButton label="Assign" locked={locked} onPress={() => ctrl.onTokenKey("Assign")} />
+        <Ma2KeyButton label="Delete" locked={locked} onPress={() => ctrl.onTokenKey("Delete")} />
+        <Ma2KeyButton label="Copy" locked={locked} onPress={() => ctrl.onTokenKey("Copy")} />
+        <Ma2KeyButton label="Move" locked={locked} onPress={() => ctrl.onTokenKey("Move")} />
+
+        <Ma2KeyButton label="Bnpg-" locked={locked} onPress={() => ctrl.onChangeButtonPage(-1)} />
+        <Ma2KeyButton label="Fdpg-" locked={locked} onPress={() => ctrl.onChangeFaderPage(-1)} />
+        <Ma2KeyButton label="Chpg-" locked={locked} onPress={() => ctrl.onChangeChannelPage(-1)} />
+        <Ma2KeyButton label="Go +" locked={locked} onPress={() => ctrl.onImmediateCommand("Go +", "Go")} />
+        <Ma2KeyButton label="Please" locked={locked} onPress={ctrl.onExecuteBuffer} />
+        <Ma2KeyButton label="Clear" locked={locked} onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")} />
+        <Ma2KeyButton label="Update" locked={locked} onPress={() => ctrl.onTokenKey("Update")} />
+        <Ma2KeyButton label="Esc" locked={locked} onPress={() => ctrl.onImmediateCommand("Esc", "Esc")} />
+        <Ma2KeyButton label="Select" locked={locked} onPress={() => ctrl.onTokenKey("Select")} />
+        <Ma2KeyButton label="Pause" locked={locked} onPress={() => ctrl.onImmediateCommand("Pause", "Pause")} />
+        <Ma2KeyButton label="On" locked={locked} onPress={() => ctrl.onTokenKey("On")} />
+        <Ma2KeyButton label="Off" locked={locked} onPress={() => ctrl.onTokenKey("Off")} />
+      </div>
+    </div>
+  );
+}
+
+export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
+  const { locked, activeToggles, encoderValues, panTilt } = ctrl;
+
+  return (
+    <div className="flex h-full flex-col gap-2">
+      {/* Top row: Normal/Fine/Ultra | Pan & Tilt Encoders | MA Tricks/Group/Pos */}
+      <div className="grid h-[36%] grid-cols-[12%_1fr_12%] gap-2">
+        <div className="grid grid-rows-3 gap-1">
+          <Ma2KeyButton
+            label="Normal"
+            active={ctrl.precision === "normal"}
+            locked={locked}
+            onPress={() => ctrl.onChangePrecision("normal")}
+          />
+          <Ma2KeyButton
+            label="Fine"
+            active={ctrl.precision === "fine"}
+            locked={locked}
+            onPress={() => ctrl.onChangePrecision("fine")}
+          />
+          <Ma2KeyButton
+            label="Ultra"
+            active={ctrl.precision === "ultra"}
+            locked={locked}
+            onPress={() => ctrl.onChangePrecision("ultra")}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 items-center justify-items-center gap-4 px-8">
+          <Ma2RotaryEncoder
+            label="Pan"
+            value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
+            precision={ctrl.precision}
+            locked={locked}
+            className="h-full max-h-[200px]"
+            onStep={(d) => {
+              const nextPan = Math.max(-1, Math.min(1, panTilt.pan + d * 2));
+              ctrl.onPanTiltMove(nextPan, panTilt.tilt);
+            }}
+          />
+          <Ma2RotaryEncoder
+            label="Tilt"
+            value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
+            precision={ctrl.precision}
+            locked={locked}
+            className="h-full max-h-[200px]"
+            onStep={(d) => {
+              const nextTilt = Math.max(-1, Math.min(1, panTilt.tilt + d * 2));
+              ctrl.onPanTiltMove(panTilt.pan, nextTilt);
+            }}
+          />
+        </div>
+
+        <div className="grid grid-rows-3 gap-1">
+          <Ma2KeyButton
+            label="MA"
+            subLabel="Tricks"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onTokenKey("MAtricks", "MA Tricks")}
+          />
+          <Ma2KeyButton
+            label="Group"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onTokenKey("Group")}
+          />
+          <Ma2KeyButton
+            label="Pos"
+            variant="olive"
+            locked={locked}
+            onPress={() => ctrl.onSelectPresetType("POSITION")}
+          />
+        </div>
+      </div>
+
+      {/* Bottom section: Numpad + Store | Big Pan-Tilt XY Pad | Update/Esc/Oops/Clear + Full..Next */}
+      <div className="grid flex-1 grid-cols-[29%_1fr_24%] gap-2">
+        {/* Numpad + Fixture/Store */}
+        <div className="flex flex-col gap-1">
+          <div className="grid flex-1 grid-cols-4 grid-rows-4 gap-1">
+            <Ma2KeyButton label="7" locked={locked} onPress={() => ctrl.onTokenKey("7")} />
+            <Ma2KeyButton label="8" locked={locked} onPress={() => ctrl.onTokenKey("8")} />
+            <Ma2KeyButton label="9" locked={locked} onPress={() => ctrl.onTokenKey("9")} />
+            <Ma2KeyButton label="+" locked={locked} onPress={() => ctrl.onTokenKey("+")} />
+
+            <Ma2KeyButton label="4" locked={locked} onPress={() => ctrl.onTokenKey("4")} />
+            <Ma2KeyButton label="5" locked={locked} onPress={() => ctrl.onTokenKey("5")} />
+            <Ma2KeyButton label="6" locked={locked} onPress={() => ctrl.onTokenKey("6")} />
+            <Ma2KeyButton label="Thru" locked={locked} onPress={() => ctrl.onTokenKey("Thru")} />
+
+            <Ma2KeyButton label="1" locked={locked} onPress={() => ctrl.onTokenKey("1")} />
+            <Ma2KeyButton label="2" locked={locked} onPress={() => ctrl.onTokenKey("2")} />
+            <Ma2KeyButton label="3" locked={locked} onPress={() => ctrl.onTokenKey("3")} />
+            <Ma2KeyButton label="-" locked={locked} onPress={() => ctrl.onTokenKey("-")} />
+
+            <Ma2KeyButton label="0" locked={locked} onPress={() => ctrl.onTokenKey("0")} />
+            <Ma2KeyButton label="." locked={locked} onPress={() => ctrl.onTokenKey(".")} />
+            <Ma2KeyButton label="If" locked={locked} onPress={() => ctrl.onTokenKey("If")} />
+            <Ma2KeyButton label="At" locked={locked} onPress={() => ctrl.onTokenKey("At")} />
+          </div>
+
+          <div className="grid h-[17%] grid-cols-[1fr_1fr_2fr] gap-1">
+            <Ma2KeyButton
+              label="M A"
+              active={ctrl.maShift}
+              locked={locked}
+              onPress={ctrl.onToggleMaShift}
+            >
+              <span className="inline-flex gap-0.5 rounded bg-[#f59e0b] px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                M A
+              </span>
+            </Ma2KeyButton>
+            <div />
+            <Ma2KeyButton
+              label="Please"
+              locked={locked}
+              onPress={ctrl.onExecuteBuffer}
+            />
+          </div>
+
+          <div className="grid h-[17%] grid-cols-[1fr_2.1fr] gap-1">
+            <Ma2KeyButton
+              label="Fixture"
+              locked={locked}
+              onPress={() => ctrl.onTokenKey("Fixture")}
+            />
+            <Ma2KeyButton
+              label="Store"
+              variant="olive"
+              locked={locked}
+              onPress={() => ctrl.onTokenKey("Store")}
+            />
+          </div>
+        </div>
+
+        {/* Center Large XY Trackpad */}
+        <Ma2PanTiltPad
+          pan={panTilt.pan}
+          tilt={panTilt.tilt}
+          panLocked={panTilt.panLocked}
+          tiltLocked={panTilt.tiltLocked}
+          panInverted={panTilt.panInverted}
+          tiltInverted={panTilt.tiltInverted}
+          precision={ctrl.precision}
+          locked={locked}
+          onTogglePanLock={ctrl.onTogglePanLock}
+          onToggleTiltLock={ctrl.onToggleTiltLock}
+          onTogglePanInvert={ctrl.onTogglePanInvert}
+          onToggleTiltInvert={ctrl.onToggleTiltInvert}
+          onMove={ctrl.onPanTiltMove}
+          onReset={ctrl.onPanTiltReset}
+        />
+
+        {/* Right Utility Stack */}
+        <div className="flex flex-col justify-between gap-2">
+          <div className="grid h-[58%] w-[45%] grid-rows-4 gap-1 self-end">
+            <Ma2KeyButton
+              label="Update"
+              locked={locked}
+              onPress={() => ctrl.onTokenKey("Update")}
+            />
+            <Ma2KeyButton
+              label="Esc"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Esc", "Esc")}
+            />
+            <Ma2KeyButton
+              label="Oops"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Oops", "Oops")}
+            />
+            <Ma2KeyButton
+              label="Clear"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")}
+            />
+          </div>
+
+          <div className="grid h-[34%] grid-cols-3 grid-rows-2 gap-1">
+            <Ma2KeyButton
+              label="Full"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Full", "At Full")}
+            />
+            <Ma2KeyButton
+              label="Highlt"
+              active={activeToggles["highlight"]}
+              locked={locked}
+              onPress={() =>
+                ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")
+              }
+            />
+            <Ma2KeyButton
+              label="Solo"
+              active={activeToggles["solo"]}
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")}
+            />
+            <Ma2KeyButton
+              label="Prev"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Prev", "Previous")}
+            />
+            <Ma2KeyButton
+              label="Set"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Set", "Set")}
+            />
+            <Ma2KeyButton
+              label="Next"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand("Next", "Next")}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const SPECIAL_MASTERS = [
+  { id: "sm-2-1", label: "GrandM", cmd: "SpecialMaster 2.1" },
+  { id: "sm-2-2", label: "ExecTime", cmd: "SpecialMaster 2.2" },
+  { id: "sm-2-3", label: "ProgTime", cmd: "SpecialMaster 2.3" },
+  { id: "sm-2-4", label: "Blind", cmd: "SpecialMaster 2.4" },
+  { id: "sm-2-5", label: "SoundIn", cmd: "SpecialMaster 2.5" },
+  { id: "sm-3-1", label: "Speed 1", cmd: "SpecialMaster 3.1" },
+  { id: "sm-3-2", label: "Speed 2", cmd: "SpecialMaster 3.2" },
+  { id: "sm-3-3", label: "Speed 3", cmd: "SpecialMaster 3.3" },
+  { id: "sm-3-4", label: "Speed 4", cmd: "SpecialMaster 3.4" },
+  { id: "sm-4-1", label: "Rate 1", cmd: "SpecialMaster 4.1" },
+  { id: "sm-4-2", label: "Rate 2", cmd: "SpecialMaster 4.2" },
+  { id: "sm-4-3", label: "Rate 3", cmd: "SpecialMaster 4.3" },
+  { id: "sm-4-4", label: "Rate 4", cmd: "SpecialMaster 4.4" },
+  { id: "sm-5-1", label: "BPM", cmd: "SpecialMaster 5.1" },
+  { id: "sm-1-1", label: "Default", cmd: "SpecialMaster 1.1" },
+];
+
+export function Ma2MastersPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
+  const { locked, faderValues } = ctrl;
+  return (
+    <div className="flex h-full flex-col gap-2">
+      <div className="grid h-[12%] grid-cols-[repeat(15,minmax(0,1fr))] gap-1">
+        {SPECIAL_MASTERS.map((sm) => (
+          <Ma2KeyButton
+            key={`rst-${sm.id}`}
+            label="50%"
+            variant="olive"
+            locked={locked}
+            onPress={() => {
+              ctrl.onFaderChange(sm.id, 0.5);
+              ctrl.onFaderCommit(sm.id, sm.label, `${sm.cmd} At 50`, 0.5);
+            }}
+          />
+        ))}
+      </div>
+      <div className="grid flex-1 grid-cols-[repeat(15,minmax(0,1fr))] gap-1.5 rounded-[5px] border border-[#9A6414] p-1.5">
+        {SPECIAL_MASTERS.map((sm) => {
+          const val = faderValues[sm.id] ?? 0.5;
+          return (
+            <Ma2VerticalFader
+              key={sm.id}
+              label={sm.label}
+              value={val}
+              locked={locked}
+              onChange={(v) => ctrl.onFaderChange(sm.id, v)}
+              onCommit={(v) =>
+                ctrl.onFaderCommit(
+                  sm.id,
+                  sm.label,
+                  `${sm.cmd} At ${Math.round(v * 100)}`,
+                  v,
+                )
+              }
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function Ma2CustomPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
+  const { locked } = ctrl;
+  return (
+    <div className="grid h-full grid-cols-2 gap-3">
+      <div className="flex flex-col gap-1.5 rounded-[6px] border border-[#9A6414] p-2">
+        <span className="text-xs font-medium text-[#f59e0b]">
+          Quick Macros (1 – 15)
+        </span>
+        <div className="grid flex-1 grid-cols-3 grid-rows-5 gap-1.5">
+          {Array.from({ length: 15 }, (_, i) => {
+            const num = i + 1;
+            return (
+              <Ma2KeyButton
+                key={num}
+                label={`Macro ${num}`}
+                variant="olive"
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand(`Macro ${num}`, `Macro ${num}`)
+                }
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5 rounded-[6px] border border-[#9A6414] p-2">
+        <span className="text-xs font-medium text-[#f59e0b]">
+          Quick Views & Color Presets
+        </span>
+        <div className="grid flex-1 grid-cols-3 grid-rows-5 gap-1.5">
+          {Array.from({ length: 9 }, (_, i) => {
+            const num = i + 1;
+            return (
+              <Ma2KeyButton
+                key={`view-${num}`}
+                label={`View ${num}`}
+                locked={locked}
+                onPress={() =>
+                  ctrl.onImmediateCommand(`View ${num}`, `View ${num}`)
+                }
+              />
+            );
+          })}
+          {[
+            { name: "Color Red", cmd: "At Preset 4.1" },
+            { name: "Color Blue", cmd: "At Preset 4.2" },
+            { name: "Color Amber", cmd: "At Preset 4.3" },
+            { name: "Color White", cmd: "At Preset 4.4" },
+            { name: "Strobe Fast", cmd: "At Preset 5.1" },
+            { name: "Clear All", cmd: "ClearAll" },
+          ].map((preset) => (
+            <Ma2KeyButton
+              key={preset.name}
+              label={preset.name}
+              variant="blue"
+              locked={locked}
+              onPress={() => ctrl.onImmediateCommand(preset.name, preset.cmd)}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

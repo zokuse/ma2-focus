@@ -1,0 +1,773 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Lock, LockOpen } from "lucide-react";
+import { clamp01, computeEncoderAngleDelta, pointerAngleFromCenter } from "@/lib/fader-rotary-math";
+
+export type Ma2PageId =
+  | "main"
+  | "encoder"
+  | "exec-1-15"
+  | "exec-16-30"
+  | "actions-buttons"
+  | "masters"
+  | "pos-maker"
+  | "custom";
+
+export type EncoderPrecision = "normal" | "fine" | "ultra";
+export type ExecBankTheme = "dynamic" | "fixed";
+
+export type KeyVariant =
+  | "dark"
+  | "olive"
+  | "blue"
+  | "red"
+  | "amberActive"
+  | "yellowTab";
+
+const KEY_VARIANT_STYLES: Record<KeyVariant, string> = {
+  dark: "border-[#9A6414] bg-[#0e0e0e] text-[#f59e0b] hover:bg-[#1a160c]",
+  olive: "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b] hover:bg-[#2a2809]",
+  blue: "border-[#2563eb] bg-[#0a1c52] text-[#f59e0b] hover:bg-[#10296e]",
+  red: "border-[#991b1b] bg-[#3b0707] text-[#fca5a5] hover:bg-[#520a0a]",
+  amberActive:
+    "border-[#f59e0b] bg-[#573806] text-[#fde047] shadow-[0_0_10px_rgba(245,158,11,0.35)]",
+  yellowTab:
+    "border-[#fde047] bg-[#facc15] text-[#111111] font-semibold shadow-[0_0_12px_rgba(250,204,21,0.45)]",
+};
+
+interface Ma2KeyButtonProps {
+  label: string;
+  subLabel?: string;
+  variant?: KeyVariant;
+  active?: boolean;
+  locked?: boolean;
+  className?: string;
+  title?: string;
+  onPress?: () => void;
+  onRelease?: () => void;
+  children?: React.ReactNode;
+}
+
+export function Ma2KeyButton({
+  label,
+  subLabel,
+  variant = "dark",
+  active = false,
+  locked = false,
+  className = "",
+  title,
+  onPress,
+  onRelease,
+  children,
+}: Ma2KeyButtonProps) {
+  const [pressed, setPressed] = useState(false);
+  const pointerIdRef = useRef<number | null>(null);
+
+  const effectiveVariant: KeyVariant = active
+    ? variant === "blue"
+      ? "amberActive"
+      : "amberActive"
+    : variant;
+
+  return (
+    <button
+      type="button"
+      title={title ?? label}
+      aria-pressed={active || pressed}
+      aria-disabled={locked || undefined}
+      onPointerDown={(e) => {
+        if (locked) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        setPressed(true);
+        if (typeof navigator !== "undefined" && navigator.vibrate) {
+          navigator.vibrate(10);
+        }
+        onPress?.();
+      }}
+      onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        pointerIdRef.current = null;
+        setPressed(false);
+        onRelease?.();
+      }}
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        pointerIdRef.current = null;
+        setPressed(false);
+      }}
+      onKeyDown={(e) => {
+        if (locked) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setPressed(true);
+          onPress?.();
+        }
+      }}
+      onKeyUp={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          setPressed(false);
+          onRelease?.();
+        }
+      }}
+      className={`touch-none select-none flex flex-col items-center justify-center rounded-[5px] border text-center leading-tight transition-transform duration-75 focus-visible:outline-2 focus-visible:outline-amber-300 ${
+        KEY_VARIANT_STYLES[effectiveVariant]
+      } ${pressed ? "scale-[0.96] brightness-125" : ""} ${
+        locked ? "cursor-not-allowed opacity-75" : "cursor-pointer"
+      } ${className}`}
+    >
+      {children ?? (
+        <>
+          <span className="px-0.5 text-[clamp(9px,1.05vw,15px)] font-normal tracking-tight">
+            {label}
+          </span>
+          {subLabel ? (
+            <span className="text-[clamp(7px,0.75vw,10px)] opacity-80">
+              {subLabel}
+            </span>
+          ) : null}
+        </>
+      )}
+    </button>
+  );
+}
+
+interface Ma2VerticalFaderProps {
+  label: string;
+  value: number;
+  theme?: ExecBankTheme;
+  showLabel?: boolean;
+  locked?: boolean;
+  className?: string;
+  onChange: (next: number) => void;
+  onCommit?: (next: number) => void;
+}
+
+export function Ma2VerticalFader({
+  label,
+  value,
+  theme = "dynamic",
+  showLabel = true,
+  locked = false,
+  className = "",
+  onChange,
+  onCommit,
+}: Ma2VerticalFaderProps) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+
+  const updateFromClientY = (clientY: number) => {
+    const el = trackRef.current;
+    if (!el) return valueRef.current;
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= 0) return valueRef.current;
+    const ratio = clamp01(1 - (clientY - rect.top) / rect.height);
+    onChange(ratio);
+    return ratio;
+  };
+
+  const pct = Math.round(clamp01(value) * 100);
+  const fillClass = theme === "fixed" ? "bg-[#1a3488]" : "bg-[#6b4208]";
+  const capClass = theme === "fixed" ? "bg-[#4f83ff]" : "bg-[#f59e0b]";
+  const borderClass =
+    theme === "fixed" ? "border-[#1d4ed8]" : "border-[#9A6414]";
+
+  return (
+    <div
+      ref={trackRef}
+      role="slider"
+      tabIndex={locked ? -1 : 0}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      aria-valuetext={`${pct}%`}
+      aria-disabled={locked || undefined}
+      onPointerDown={(e) => {
+        if (locked) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        const next = updateFromClientY(e.clientY);
+        onCommit?.(next);
+      }}
+      onPointerMove={(e) => {
+        if (locked || pointerIdRef.current !== e.pointerId) return;
+        const next = updateFromClientY(e.clientY);
+        onCommit?.(next);
+      }}
+      onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        pointerIdRef.current = null;
+        const next = updateFromClientY(e.clientY);
+        onCommit?.(next);
+      }}
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current === e.pointerId) {
+          pointerIdRef.current = null;
+        }
+      }}
+      onKeyDown={(e) => {
+        if (locked) return;
+        const step = e.shiftKey ? 0.1 : 0.05;
+        let next: number | null = null;
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") next = clamp01(value + step);
+        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") next = clamp01(value - step);
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = 1;
+        if (next !== null) {
+          e.preventDefault();
+          onChange(next);
+          onCommit?.(next);
+        }
+      }}
+      className={`touch-none select-none relative overflow-hidden rounded-[5px] border bg-[#030303] focus-visible:outline-2 focus-visible:outline-amber-300 ${borderClass} ${
+        locked ? "cursor-not-allowed opacity-75" : "cursor-ns-resize"
+      } ${className}`}
+    >
+      {showLabel ? (
+        <span className="pointer-events-none absolute top-1.5 left-0 right-0 z-10 text-center text-[clamp(8px,0.85vw,11px)] text-neutral-300">
+          {label}
+        </span>
+      ) : null}
+
+      <div
+        className={`pointer-events-none absolute right-0 bottom-0 left-0 ${fillClass}`}
+        style={{ height: `${pct}%` }}
+      >
+        <div className={`h-[6px] w-full rounded-t-[3px] ${capClass}`} />
+      </div>
+
+      <span className="pointer-events-none absolute right-1 bottom-1 z-10 font-mono text-[9px] text-amber-200/70">
+        {pct}
+      </span>
+    </div>
+  );
+}
+
+interface Ma2RotaryEncoderProps {
+  label: string;
+  subLabel?: string;
+  value: number;
+  precision?: EncoderPrecision;
+  locked?: boolean;
+  className?: string;
+  onStep: (deltaNormalized: number, nextValue: number) => void;
+}
+
+export function Ma2RotaryEncoder({
+  label,
+  subLabel,
+  value,
+  precision = "normal",
+  locked = false,
+  className = "",
+  onStep,
+}: Ma2RotaryEncoderProps) {
+  const wheelRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const prevAngleRef = useRef<number | null>(null);
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+
+  const scale = precision === "ultra" ? 0.08 : precision === "fine" ? 0.3 : 1;
+  const dotAngleDeg = value * 360 - 90;
+
+  const onStepRef = useRef(onStep);
+  const scaleRef = useRef(scale);
+  const lockedRef = useRef(locked);
+  useEffect(() => {
+    onStepRef.current = onStep;
+    scaleRef.current = scale;
+    lockedRef.current = locked;
+  }, [onStep, scale, locked]);
+
+  useEffect(() => {
+    const el = wheelRef.current;
+    if (!el) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (lockedRef.current) return;
+      e.preventDefault();
+      const deltaNorm = -Math.sign(e.deltaY) * 0.02 * scaleRef.current;
+      const nextVal = ((valueRef.current + deltaNorm) % 1 + 1) % 1;
+      onStepRef.current(deltaNorm, nextVal);
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  return (
+    <div
+      ref={wheelRef}
+      role="slider"
+      tabIndex={locked ? -1 : 0}
+      aria-label={`Encoder ${label}`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamp01(value) * 100)}
+      aria-disabled={locked || undefined}
+      onPointerDown={(e) => {
+        if (locked) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        const rect = e.currentTarget.getBoundingClientRect();
+        prevAngleRef.current = pointerAngleFromCenter(
+          e.clientX,
+          e.clientY,
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (locked || pointerIdRef.current !== e.pointerId) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const curAngle = pointerAngleFromCenter(
+          e.clientX,
+          e.clientY,
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        if (prevAngleRef.current !== null) {
+          const baseDeltaNorm = computeEncoderAngleDelta({
+            prevAngleRad: prevAngleRef.current,
+            nextAngleRad: curAngle,
+            fine: false,
+          });
+          const deltaNorm = baseDeltaNorm * scale;
+          if (Math.abs(deltaNorm) > 0.002) {
+            const nextVal = ((valueRef.current + deltaNorm) % 1 + 1) % 1;
+            onStep(deltaNorm, nextVal);
+          }
+        }
+        prevAngleRef.current = curAngle;
+      }}
+      onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        pointerIdRef.current = null;
+        prevAngleRef.current = null;
+      }}
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current === e.pointerId) {
+          pointerIdRef.current = null;
+          prevAngleRef.current = null;
+        }
+      }}
+      onKeyDown={(e) => {
+        if (locked) return;
+        const step = (e.shiftKey ? 0.05 : 0.02) * scale;
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+          e.preventDefault();
+          const nextVal = ((valueRef.current + step) % 1 + 1) % 1;
+          onStep(step, nextVal);
+        } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const nextVal = ((valueRef.current - step) % 1 + 1) % 1;
+          onStep(-step, nextVal);
+        }
+      }}
+      className={`touch-none select-none relative flex aspect-square items-center justify-center rounded-full border-2 border-[#92580a] bg-[#402604] shadow-inner focus-visible:outline-2 focus-visible:outline-amber-300 ${
+        locked ? "cursor-not-allowed opacity-75" : "cursor-grab active:cursor-grabbing"
+      } ${className}`}
+    >
+      {/* Rotating indicator dot on outer track */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{ transform: `rotate(${dotAngleDeg}deg)` }}
+      >
+        <div className="mx-auto mt-[8%] h-2.5 w-2.5 rounded-full bg-[#fb923c] shadow-[0_0_8px_#fb923c]" />
+      </div>
+
+      {/* Inner black hub matching TouchOSC concentric look */}
+      <div className="pointer-events-none flex h-[54%] w-[54%] flex-col items-center justify-center rounded-full border border-[#92580a] bg-[#060606] text-center">
+        <span className="text-[clamp(14px,2vw,28px)] font-normal tracking-wide text-[#f59e0b]">
+          {label}
+        </span>
+        {subLabel ? (
+          <span className="text-[9px] text-amber-200/70">{subLabel}</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+interface Ma2PanTiltPadProps {
+  pan: number; // -1..1
+  tilt: number; // -1..1
+  panLocked: boolean;
+  tiltLocked: boolean;
+  panInverted: boolean;
+  tiltInverted: boolean;
+  precision: EncoderPrecision;
+  locked?: boolean;
+  className?: string;
+  onTogglePanLock: () => void;
+  onToggleTiltLock: () => void;
+  onTogglePanInvert: () => void;
+  onToggleTiltInvert: () => void;
+  onMove: (nextPan: number, nextTilt: number) => void;
+  onReset: () => void;
+}
+
+export function Ma2PanTiltPad({
+  pan,
+  tilt,
+  panLocked,
+  tiltLocked,
+  panInverted,
+  tiltInverted,
+  precision,
+  locked = false,
+  className = "",
+  onTogglePanLock,
+  onToggleTiltLock,
+  onTogglePanInvert,
+  onToggleTiltInvert,
+  onMove,
+  onReset,
+}: Ma2PanTiltPadProps) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const prevPosRef = useRef<{ x: number; y: number } | null>(null);
+  const scale = precision === "ultra" ? 0.15 : precision === "fine" ? 0.4 : 1;
+
+  const puckLeftPct = ((pan + 1) / 2) * 100;
+  const puckTopPct = ((1 - tilt) / 2) * 100;
+
+  return (
+    <div
+      ref={padRef}
+      onPointerDown={(e) => {
+        if (locked) return;
+        if ((e.target as HTMLElement).closest("button")) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.preventDefault();
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        prevPosRef.current = { x: e.clientX, y: e.clientY };
+
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (scale === 1 && rect.width > 0 && rect.height > 0) {
+          const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+          const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
+          const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
+          onMove(nextPan, nextTilt);
+        }
+      }}
+      onPointerMove={(e) => {
+        if (locked || pointerIdRef.current !== e.pointerId) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        if (scale === 1) {
+          const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+          const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
+          const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
+          onMove(nextPan, nextTilt);
+        } else if (prevPosRef.current) {
+          const dx = ((e.clientX - prevPosRef.current.x) / rect.width) * 2 * scale;
+          const dy = -((e.clientY - prevPosRef.current.y) / rect.height) * 2 * scale;
+          const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, pan + dx));
+          const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, tilt + dy));
+          onMove(nextPan, nextTilt);
+        }
+        prevPosRef.current = { x: e.clientX, y: e.clientY };
+      }}
+      onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        pointerIdRef.current = null;
+        prevPosRef.current = null;
+      }}
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current === e.pointerId) {
+          pointerIdRef.current = null;
+          prevPosRef.current = null;
+        }
+      }}
+      className={`touch-none select-none relative overflow-hidden rounded-[6px] border border-[#9A6414] bg-[#060606] ${
+        locked ? "cursor-not-allowed opacity-75" : "cursor-crosshair"
+      } ${className}`}
+    >
+      {/* Crosshair Axes */}
+      <div
+        className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#8c5a12]"
+        style={{ left: `${puckLeftPct}%` }}
+      />
+      <div
+        className="pointer-events-none absolute right-0 left-0 h-px bg-[#8c5a12]"
+        style={{ top: `${puckTopPct}%` }}
+      />
+
+      {/* Glowing Amber Puck */}
+      <div
+        className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f59e0b] shadow-[0_0_10px_#f59e0b]"
+        style={{ left: `${puckLeftPct}%`, top: `${puckTopPct}%` }}
+      />
+
+      {/* Tilt Invert button (top-center) */}
+      <button
+        type="button"
+        onClick={onToggleTiltInvert}
+        className={`absolute top-1 left-1/2 -translate-x-1/2 rounded px-1.5 py-0.5 text-[9px] leading-tight transition-colors ${
+          tiltInverted
+            ? "bg-amber-500/30 font-semibold text-amber-200"
+            : "text-[#f59e0b]/90 hover:bg-amber-500/15"
+        }`}
+      >
+        Tilt
+        <br />
+        Invert
+      </button>
+
+      {/* Pan Invert button (mid-left) */}
+      <button
+        type="button"
+        onClick={onTogglePanInvert}
+        className={`absolute top-1/2 left-1 -translate-y-1/2 rounded px-1.5 py-0.5 text-left text-[9px] leading-tight transition-colors ${
+          panInverted
+            ? "bg-amber-500/30 font-semibold text-amber-200"
+            : "text-[#f59e0b]/90 hover:bg-amber-500/15"
+        }`}
+      >
+        Pan
+        <br />
+        Invert
+      </button>
+
+      {/* Pan + lock toggle (mid-right) */}
+      <button
+        type="button"
+        onClick={onTogglePanLock}
+        title={panLocked ? "Buka kunci sumbu Pan" : "Kunci sumbu Pan"}
+        className="absolute top-1/2 right-1.5 flex -translate-y-1/2 flex-col items-center rounded px-1 py-0.5 text-[11px] text-[#f59e0b] hover:bg-amber-500/15"
+      >
+        <span>Pan</span>
+        {panLocked ? (
+          <Lock className="size-3 text-red-400" />
+        ) : (
+          <LockOpen className="size-3 text-[#f59e0b]" />
+        )}
+      </button>
+
+      {/* Tilt + lock toggle (bottom-center) */}
+      <button
+        type="button"
+        onClick={onToggleTiltLock}
+        title={tiltLocked ? "Buka kunci sumbu Tilt" : "Kunci sumbu Tilt"}
+        className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#f59e0b] hover:bg-amber-500/15"
+      >
+        <span>Tilt</span>
+        {tiltLocked ? (
+          <Lock className="size-3 text-red-400" />
+        ) : (
+          <LockOpen className="size-3 text-[#f59e0b]" />
+        )}
+      </button>
+
+      {/* Reset Pan / Tilt (bottom-right red text button) */}
+      <button
+        type="button"
+        onClick={onReset}
+        className="absolute right-1.5 bottom-1 rounded px-1.5 py-0.5 text-right text-[9px] leading-tight text-red-500 hover:bg-red-500/15"
+      >
+        Reset
+        <br />
+        Pan / Tilt
+      </button>
+    </div>
+  );
+}
+
+interface Ma2SidebarProps {
+  activePage: Ma2PageId;
+  onSelectPage: (page: Ma2PageId) => void;
+  execTheme: ExecBankTheme;
+  onToggleExecTheme: () => void;
+  screenNumber: number;
+  onChangeScreen: (delta: number) => void;
+  faderPage: number;
+  buttonPage: number;
+  onChangeFaderPage: (delta: number) => void;
+  onChangeButtonPage: (delta: number) => void;
+  locked: boolean;
+}
+
+const SIDEBAR_TABS: Array<{ id: Ma2PageId; label: string; sub?: string }> = [
+  { id: "encoder", label: "Encoder" },
+  { id: "exec-1-15", label: "Exec", sub: "1 - 15" },
+  { id: "exec-16-30", label: "Exec", sub: "16 - 30" },
+  { id: "actions-buttons", label: "Actions", sub: "Buttons" },
+  { id: "masters", label: "Masters" },
+  { id: "pos-maker", label: "Pos", sub: "Maker" },
+  { id: "custom", label: "Custom" },
+];
+
+export function Ma2Sidebar({
+  activePage,
+  onSelectPage,
+  execTheme,
+  onToggleExecTheme,
+  screenNumber,
+  onChangeScreen,
+  faderPage,
+  buttonPage,
+  onChangeFaderPage,
+  onChangeButtonPage,
+  locked,
+}: Ma2SidebarProps) {
+  const [clock, setClock] = useState("21:20");
+
+  useEffect(() => {
+    const updateClock = () => {
+      setClock(
+        new Date().toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      );
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const showDynamicToggle =
+    activePage === "exec-1-15" ||
+    activePage === "exec-16-30" ||
+    activePage === "actions-buttons";
+  const showFdpg = activePage === "exec-1-15" || activePage === "exec-16-30";
+  const showBnpg = activePage === "actions-buttons";
+
+  return (
+    <aside
+      aria-label="Navigasi halaman TouchOSC"
+      className="flex h-full w-[clamp(62px,7.5vw,92px)] shrink-0 flex-col justify-between gap-1.5"
+    >
+      {/* Top-right widget: Dynamic/Fixed toggle OR Battery + Clock (click returns to Main) */}
+      {showDynamicToggle ? (
+        <Ma2KeyButton
+          label={execTheme === "fixed" ? "Fixed" : "Dynamic"}
+          subLabel={execTheme === "fixed" ? "Page 20" : undefined}
+          variant="blue"
+          active={execTheme === "fixed"}
+          locked={locked}
+          onPress={onToggleExecTheme}
+          className="h-[10%] min-h-[38px] w-full"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => onSelectPage("main")}
+          title="Kembali ke Main Console"
+          className={`flex h-[10%] min-h-[38px] w-full flex-col items-center justify-center rounded-[5px] border px-1 transition-colors ${
+            activePage === "main"
+              ? "border-[#9A6414]/60 bg-[#0b0b0b]"
+              : "border-[#9A6414] bg-[#141106] hover:bg-[#221c09]"
+          }`}
+        >
+          <span className="rounded bg-[#22c55e] px-1.5 py-[1px] text-[9px] font-bold text-black">
+            100%
+          </span>
+          <span className="font-mono text-[clamp(12px,1.4vw,18px)] leading-tight text-[#f59e0b]">
+            {clock}
+          </span>
+        </button>
+      )}
+
+      {/* Middle 7 Sidebar Tabs */}
+      <div className="flex flex-1 flex-col gap-1">
+        {SIDEBAR_TABS.map((tab) => {
+          const isActive = activePage === tab.id;
+          return (
+            <Ma2KeyButton
+              key={tab.id}
+              label={tab.label}
+              subLabel={tab.sub}
+              variant={isActive ? "yellowTab" : "olive"}
+              onPress={() => onSelectPage(isActive ? "main" : tab.id)}
+              className="flex-1"
+            />
+          );
+        })}
+      </div>
+
+      {/* Bottom-right control: Fdpg+/- OR Bnpg+/- OR Screen 1 Up/Down */}
+      {showFdpg ? (
+        <div className="flex h-[14%] min-h-[54px] flex-col gap-1">
+          <Ma2KeyButton
+            label="Fdpg+"
+            locked={locked}
+            onPress={() => onChangeFaderPage(1)}
+            className="flex-1"
+            title={`Fader Page + (Saat ini Page ${faderPage})`}
+          />
+          <Ma2KeyButton
+            label="Fdpg-"
+            locked={locked}
+            onPress={() => onChangeFaderPage(-1)}
+            className="flex-1"
+            title={`Fader Page - (Saat ini Page ${faderPage})`}
+          />
+        </div>
+      ) : showBnpg ? (
+        <div className="flex h-[14%] min-h-[54px] flex-col gap-1">
+          <Ma2KeyButton
+            label="Bnpg+"
+            locked={locked}
+            onPress={() => onChangeButtonPage(1)}
+            className="flex-1"
+            title={`Button Page + (Saat ini Page ${buttonPage})`}
+          />
+          <Ma2KeyButton
+            label="Bnpg-"
+            locked={locked}
+            onPress={() => onChangeButtonPage(-1)}
+            className="flex-1"
+            title={`Button Page - (Saat ini Page ${buttonPage})`}
+          />
+        </div>
+      ) : (
+        <div className="flex h-[14%] min-h-[54px] flex-col rounded-[5px] border border-[#9A6414] bg-[#0b0b0b] p-0.5">
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => onChangeScreen(1)}
+            aria-label="Screen Berikutnya"
+            className="flex flex-1 items-center justify-center text-[10px] text-[#f59e0b] hover:bg-amber-500/15 disabled:opacity-60"
+          >
+            ▲
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectPage("main")}
+            title="Klik untuk kembali ke halaman Main"
+            className="py-0.5 text-center text-[clamp(9px,0.95vw,12px)] text-[#f59e0b] hover:underline"
+          >
+            Screen {screenNumber}
+          </button>
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => onChangeScreen(-1)}
+            aria-label="Screen Sebelumnya"
+            className="flex flex-1 items-center justify-center text-[10px] text-[#f59e0b] hover:bg-amber-500/15 disabled:opacity-60"
+          >
+            ▼
+          </button>
+        </div>
+      )}
+    </aside>
+  );
+}

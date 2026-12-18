@@ -202,11 +202,11 @@ export function ExecutionLogPanel({
           )}
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             aria-expanded={expanded}
             onClick={() => setExpanded((v) => !v)}
-            className="h-7 border-neutral-700 bg-[#0d0f13] px-2.5 text-[11px] text-neutral-200 hover:bg-neutral-800"
+            className="h-7 border border-neutral-700 bg-[#0d0f13] px-2.5 text-[11px] text-neutral-100 hover:bg-neutral-800 hover:text-white"
           >
             {expanded ? (
               <>

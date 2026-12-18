@@ -24,6 +24,7 @@ import {
   type ExecutionLogEntry,
 } from "@/components/virtual-console/execution-log-panel";
 import { LayoutPageNav } from "@/components/virtual-console/layout-page-nav";
+import { Ma2FullSurface } from "@/components/virtual-console/ma2-full-surface";
 import {
   MOCK_CONNECTION_PROFILES,
   type TelnetConnectionState,
@@ -49,6 +50,9 @@ interface VirtualConsoleViewProps {
 export function VirtualConsoleView({
   showDashboardLink = false,
 }: VirtualConsoleViewProps) {
+  const [surfacePreset, setSurfacePreset] = useState<"full-mmg" | "lite">(
+    "full-mmg",
+  );
   const [transportMode, setTransportMode] =
     useState<ConsoleTransportMode>("simulasi");
   const [selectedLayoutId, setSelectedLayoutId] = useState(
@@ -370,8 +374,9 @@ export function VirtualConsoleView({
                 Virtual Console grandMA2
               </h1>
               <p className="text-xs text-neutral-400">
-                UI/UX Layout TouchOSC ({controlCount} kontrol interaktif · skala{" "}
-                {scalePct}%)
+                {surfacePreset === "full-mmg"
+                  ? "TouchOSC Full Reference (Main · Encoder · Exec 1–30 · Actions · Pos Maker)"
+                  : `UI/UX Layout Lite (${controlCount} kontrol interaktif · skala ${scalePct}%)`}
               </p>
             </div>
           </div>
@@ -383,62 +388,73 @@ export function VirtualConsoleView({
           </label>
           <select
             id="layout-preset-select"
-            value={activeLayout.id}
+            value={surfacePreset === "full-mmg" ? "full-mmg" : activeLayout.id}
             onChange={(e) => {
-              setSelectedLayoutId(e.target.value);
-              setActivePageId("all");
+              const val = e.target.value;
+              if (val === "full-mmg") {
+                setSurfacePreset("full-mmg");
+              } else {
+                setSurfacePreset("lite");
+                setSelectedLayoutId(val);
+                setActivePageId("all");
+              }
             }}
             className="h-9 rounded-lg border border-neutral-700 bg-[#0d0f13] px-3 text-xs font-medium text-neutral-100 focus-visible:outline-2 focus-visible:outline-amber-400"
           >
+            <option value="full-mmg">MMG Full Console (7 Layar)</option>
             {MOCK_CONSOLE_LAYOUTS.map((preset) => (
               <option key={preset.id} value={preset.id}>
-                {preset.name}
+                Lite: {preset.name}
               </option>
             ))}
           </select>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setFitMode((m) => (m === "fit" ? "width" : "fit"))
-            }
-            className="border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
-          >
-            <Scan className="size-3.5" aria-hidden="true" />
-            {fitMode === "fit" ? "Fit Layar" : "Lebar Penuh"}
-          </Button>
+          {surfacePreset === "lite" ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setFitMode((m) => (m === "fit" ? "width" : "fit"))
+                }
+                className="border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
+              >
+                <Scan className="size-3.5" aria-hidden="true" />
+                {fitMode === "fit" ? "Fit Layar" : "Lebar Penuh"}
+              </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setShowBounds((v) => !v)}
-            className={
-              showBounds
-                ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
-                : "border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
-            }
-          >
-            <Grid2x2 className="size-3.5" aria-hidden="true" />
-            Koordinat
-          </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowBounds((v) => !v)}
+                className={
+                  showBounds
+                    ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                    : "border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
+                }
+              >
+                <Grid2x2 className="size-3.5" aria-hidden="true" />
+                Koordinat
+              </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setHapticsEnabled((v) => !v)}
-            className={
-              hapticsEnabled
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
-                : "border-neutral-700 bg-[#0d0f13] text-neutral-400 hover:bg-neutral-800"
-            }
-          >
-            <Vibrate className="size-3.5" aria-hidden="true" />
-            Getar
-          </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setHapticsEnabled((v) => !v)}
+                className={
+                  hapticsEnabled
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+                    : "border-neutral-700 bg-[#0d0f13] text-neutral-400 hover:bg-neutral-800"
+                }
+              >
+                <Vibrate className="size-3.5" aria-hidden="true" />
+                Getar
+              </Button>
+            </>
+          ) : null}
 
           <Button
             type="button"
@@ -501,26 +517,48 @@ export function VirtualConsoleView({
         onStateChange={setMockConnectionState}
       />
 
-      <LayoutPageNav
-        pages={layoutPages}
-        activePageId={activePageId}
-        onSelectPage={setActivePageId}
-      />
+      {surfacePreset === "full-mmg" ? (
+        <Ma2FullSurface
+          locked={locked}
+          onToggleLock={() => setLocked((v) => !v)}
+          activePrompt={
+            transportMode === "real" ? realPrompt : activeProfile.prompt
+          }
+          onDispatchCommand={(ev) => {
+            void handleControlInteract({
+              nodeId: ev.nodeId,
+              controlName: ev.controlName,
+              controlType: "BUTTON",
+              action: "press",
+              value: 1,
+              telnetCommand: ev.telnetCommand,
+            });
+          }}
+        />
+      ) : (
+        <>
+          <LayoutPageNav
+            pages={layoutPages}
+            activePageId={activePageId}
+            onSelectPage={setActivePageId}
+          />
 
-      <TouchOscSurface
-        key={activeLayout.id}
-        root={activeLayout.root}
-        canvasWidth={activeLayout.canvasWidth}
-        canvasHeight={activeLayout.canvasHeight}
-        activePageId={activePageId}
-        fitMode={fitMode}
-        showBounds={showBounds}
-        hapticsEnabled={hapticsEnabled}
-        locked={locked}
-        txIndicator={txIndicator}
-        onScaleChange={handleScaleChange}
-        onControlInteract={handleControlInteract}
-      />
+          <TouchOscSurface
+            key={activeLayout.id}
+            root={activeLayout.root}
+            canvasWidth={activeLayout.canvasWidth}
+            canvasHeight={activeLayout.canvasHeight}
+            activePageId={activePageId}
+            fitMode={fitMode}
+            showBounds={showBounds}
+            hapticsEnabled={hapticsEnabled}
+            locked={locked}
+            txIndicator={txIndicator}
+            onScaleChange={handleScaleChange}
+            onControlInteract={handleControlInteract}
+          />
+        </>
+      )}
 
       <ExecutionLogPanel
         lastEntry={lastEvent}
@@ -537,7 +575,11 @@ export function VirtualConsoleView({
           setHistory([]);
           setLastEvent(null);
         }}
-        sourceLabel={`Sumber UI: ${activeLayout.sourceFilename} (${activeLayout.canvasWidth}×${activeLayout.canvasHeight})`}
+        sourceLabel={
+          surfacePreset === "full-mmg"
+            ? "Sumber UI: MMG MA2 TouchOSC Full Reference (16:10)"
+            : `Sumber UI: ${activeLayout.sourceFilename} (${activeLayout.canvasWidth}×${activeLayout.canvasHeight})`
+        }
       />
     </div>
   );
