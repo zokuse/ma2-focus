@@ -5,6 +5,7 @@ import {
   dispatchMockTelnetCommand,
   scaleControlValue,
 } from "../src/lib/mock-telnet-dispatcher.ts";
+import { translateTelnetErrorToPlainLanguage } from "../src/lib/plain-error-messages.ts";
 
 describe("mock-telnet-dispatcher", () => {
   const profile = MOCK_CONNECTION_PROFILES[0];
@@ -55,9 +56,11 @@ describe("mock-telnet-dispatcher", () => {
       command: "Go Executor 1.99",
       rawValue: 1,
       simulateConsoleError: true,
+      translateError: translateTelnetErrorToPlainLanguage,
     });
     assert.equal(res.ok, false);
     assert.equal(res.status, "ERROR");
     assert.match(res.replyLine, /Error #14/);
+    assert.equal(res.plainError?.title, "Executor atau Objek Tidak Ditemukan");
   });
 });

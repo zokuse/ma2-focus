@@ -31,6 +31,7 @@ import {
 import { extractLayoutPages } from "@/lib/layout-pages";
 import { MOCK_CONSOLE_LAYOUTS } from "@/lib/mock-console-layout";
 import { dispatchMockTelnetCommand } from "@/lib/mock-telnet-dispatcher";
+import { translateTelnetErrorToPlainLanguage } from "@/lib/plain-error-messages";
 import {
   TouchOscSurface,
   type ControlInteractionEvent,
@@ -116,6 +117,7 @@ export function VirtualConsoleView() {
         command: ev.telnetCommand,
         rawValue: ev.value,
         simulateConsoleError: simulateError,
+        translateError: translateTelnetErrorToPlainLanguage,
       });
 
       if (res.status === "EXECUTED") {
@@ -138,6 +140,7 @@ export function VirtualConsoleView() {
         command: res.command,
         replyLine: res.replyLine,
         errorMessage: res.errorMessage,
+        plainError: res.plainError,
         status: res.status,
         latencyMs: res.latencyMs,
         prompt: res.prompt,

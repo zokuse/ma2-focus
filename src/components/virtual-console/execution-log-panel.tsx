@@ -22,6 +22,7 @@ import {
   summarizeExecutionLog,
   type ExecutionFilter,
 } from "@/lib/execution-stats";
+import type { PlainLanguageError } from "@/lib/plain-error-messages";
 
 export interface ExecutionLogEntry {
   id: number;
@@ -30,6 +31,7 @@ export interface ExecutionLogEntry {
   command: string;
   replyLine: string;
   errorMessage?: string;
+  plainError?: PlainLanguageError;
   status: "EXECUTED" | "BLOCKED" | "ERROR" | "UNMAPPED";
   latencyMs: number;
   prompt: string;
@@ -221,10 +223,41 @@ export function ExecutionLogPanel({
         </div>
       </div>
 
-      {lastEntry?.errorMessage && (
-        <p className="rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-1.5 text-[11px] text-red-200">
-          {lastEntry.errorMessage}
-        </p>
+      {(lastEntry?.plainError || lastEntry?.errorMessage) && (
+        <div
+          role="alert"
+          className="flex flex-col gap-1 rounded-lg border border-red-500/35 bg-red-950/40 px-3.5 py-2.5 text-[11px] text-red-100"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle
+              className="mt-0.5 size-4 shrink-0 text-red-300"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="font-semibold text-red-200">
+                {lastEntry.plainError?.title ?? "Kendala Pengiriman Perintah"}
+              </p>
+              <p className="mt-0.5 text-red-100/90">
+                {lastEntry.plainError?.explanation ?? lastEntry.errorMessage}
+              </p>
+              {lastEntry.plainError?.actionHint && (
+                <p className="mt-1 text-amber-200">
+                  Saran: {lastEntry.plainError.actionHint}
+                </p>
+              )}
+              {lastEntry.plainError?.technicalDetail && (
+                <details className="mt-1 text-neutral-400">
+                  <summary className="cursor-pointer select-none hover:text-neutral-200">
+                    Detail teknis
+                  </summary>
+                  <code className="mt-1 block rounded bg-black/50 px-2 py-1 font-mono text-[10px] text-neutral-300">
+                    {lastEntry.plainError.technicalDetail}
+                  </code>
+                </details>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Always-visible recent commands strip with one-click replay & copy */}

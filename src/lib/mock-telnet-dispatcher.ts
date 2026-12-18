@@ -2,6 +2,7 @@ import type {
   MockConnectionProfile,
   TelnetConnectionState,
 } from "@/lib/connection-status";
+import type { PlainLanguageError } from "@/lib/plain-error-messages";
 
 export interface ValueScaleConfig {
   min: number;
@@ -18,6 +19,7 @@ export interface MockDispatchRequest {
   rawValue: number;
   valueScale?: ValueScaleConfig;
   simulateConsoleError?: boolean;
+  translateError?: (rawError: string) => PlainLanguageError;
 }
 
 export interface MockDispatchResponse {
@@ -26,6 +28,7 @@ export interface MockDispatchResponse {
   command: string;
   replyLine: string;
   errorMessage?: string;
+  plainError?: PlainLanguageError;
   latencyMs: number;
   prompt: string;
 }
@@ -58,13 +61,17 @@ export async function dispatchMockTelnetCommand(
   }
 
   if (req.connectionState !== "connected") {
+    const rawDetail = `Sesi Telnet ke ${req.profile.host}:${req.profile.port} berstatus "${req.connectionState}".`;
+    const plainError = req.translateError?.(req.connectionState);
     return {
       ok: false,
       status: "BLOCKED",
       command: cmd,
-      replyLine: `Dibatalkan: sesi Telnet ke ${req.profile.host}:${req.profile.port} berstatus "${req.connectionState}".`,
-      errorMessage:
-        "Koneksi Telnet belum siap. Hubungkan sesi terlebih dahulu sebelum mengirim perintah.",
+      replyLine: rawDetail,
+      errorMessage: plainError
+        ? `${plainError.title}: ${plainError.explanation}`
+        : "Koneksi Telnet belum siap. Hubungkan sesi terlebih dahulu sebelum mengirim perintah.",
+      plainError,
       latencyMs: Math.max(1, Date.now() - start),
       prompt: req.profile.prompt,
     };
@@ -76,13 +83,16 @@ export async function dispatchMockTelnetCommand(
 
   if (req.simulateConsoleError) {
     const errorMsg = `Error #14: OBJECT DOES NOT EXIST (${cmd})`;
+    const plainError = req.translateError?.(errorMsg);
     return {
       ok: false,
       status: "ERROR",
       command: cmd,
       replyLine: errorMsg,
-      errorMessage:
-        "grandMA2 menolak perintah: objek atau executor tidak ditemukan di show aktif.",
+      errorMessage: plainError
+        ? `${plainError.title}: ${plainError.explanation}`
+        : "grandMA2 menolak perintah: objek atau executor tidak ditemukan di show aktif.",
+      plainError,
       latencyMs,
       prompt: req.profile.prompt,
     };
