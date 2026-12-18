@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   computeButtonFeedbackStyles,
   isToggleButton,
@@ -464,6 +465,10 @@ function RenderToscNode({
   const baseStyle = computeControlBoxStyle(frame, cornerRadius, shape);
 
   if (node.type === "GROUP" || node.type === "GRID" || node.type === "BOX") {
+    const isPopupGroup =
+      node.type === "GROUP" &&
+      (node.properties.name.startsWith("POP ") ||
+        node.properties.name.includes("OVERLAY"));
     const childBtnActive = Boolean(
       node.children?.some(
         (c) =>
@@ -471,6 +476,48 @@ function RenderToscNode({
           (Boolean(activePressIds[c.id]) || (state.values[c.id] ?? 0) > 0.5),
       ),
     );
+    const groupChildren = node.children?.map((child) => (
+      <RenderToscNode
+        key={child.id}
+        node={child}
+        state={state}
+        visibilityOverrides={visibilityOverrides}
+        activePressIds={activePressIds}
+        flashingIds={flashingIds}
+        parentButtonActive={childBtnActive}
+        showBounds={showBounds}
+        locked={locked}
+        txIndicator={txIndicator}
+        onButtonPress={onButtonPress}
+        onButtonRelease={onButtonRelease}
+        onFaderChange={onFaderChange}
+        onEncoderDelta={onEncoderDelta}
+      />
+    ));
+
+    if (isPopupGroup) {
+      return (
+        <motion.div
+          role="region"
+          aria-label={node.properties.name}
+          initial={{ opacity: 0, scale: 0.985 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.985 }}
+          transition={{ duration: 0.14 }}
+          style={{
+            ...baseStyle,
+            backgroundColor: node.properties.background
+              ? toRgbaCss(color, 1)
+              : "transparent",
+            border: borderCss,
+            pointerEvents: node.properties.interactive ? "auto" : "none",
+          }}
+        >
+          {groupChildren}
+        </motion.div>
+      );
+    }
+
     return (
       <div
         style={{
@@ -482,24 +529,7 @@ function RenderToscNode({
           pointerEvents: node.properties.interactive ? "auto" : "none",
         }}
       >
-        {node.children?.map((child) => (
-          <RenderToscNode
-            key={child.id}
-            node={child}
-            state={state}
-            visibilityOverrides={visibilityOverrides}
-            activePressIds={activePressIds}
-            flashingIds={flashingIds}
-            parentButtonActive={childBtnActive}
-            showBounds={showBounds}
-            locked={locked}
-            txIndicator={txIndicator}
-            onButtonPress={onButtonPress}
-            onButtonRelease={onButtonRelease}
-            onFaderChange={onFaderChange}
-            onEncoderDelta={onEncoderDelta}
-          />
-        ))}
+        <AnimatePresence>{groupChildren}</AnimatePresence>
       </div>
     );
   }
@@ -571,8 +601,9 @@ function RenderToscNode({
     return (
       <button
         type="button"
-        aria-label={node.properties.name}
+        aria-label={`${node.properties.name} (${isToggle ? "toggle" : "momentary"})`}
         aria-pressed={isActive}
+        aria-disabled={locked}
         disabled={locked}
         onPointerDown={(e) => {
           if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
@@ -687,7 +718,10 @@ function ControlTxBadge({
           : "UI";
 
   return (
-    <span
+    <motion.span
+      initial={{ opacity: 0, scale: 0.85 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.12 }}
       aria-hidden="true"
       className="pointer-events-none absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded bg-black/85 px-1.5 py-0.5 font-mono text-[13px] font-bold leading-none"
       style={{ color, border: `1px solid ${color}` }}
@@ -697,7 +731,7 @@ function ControlTxBadge({
         style={{ backgroundColor: color }}
       />
       {label}
-    </span>
+    </motion.span>
   );
 }
 
@@ -819,6 +853,8 @@ function TouchOscFader({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
+      aria-valuetext={`${pct}%`}
+      aria-disabled={locked}
       onPointerDown={(e) => {
         if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
         e.preventDefault();
@@ -923,6 +959,18 @@ function TouchOscFader({
         } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
           e.preventDefault();
           onChange(value - step, true);
+        } else if (e.key === "PageUp") {
+          e.preventDefault();
+          onChange(value + 0.1, true);
+        } else if (e.key === "PageDown") {
+          e.preventDefault();
+          onChange(value - 0.1, true);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          onChange(0, true);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          onChange(1, true);
         }
       }}
       className="touch-none focus-visible:outline-2 focus-visible:outline-amber-400"
@@ -1054,6 +1102,8 @@ function TouchOscEncoder({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
+      aria-valuetext={`${pct}%`}
+      aria-disabled={locked}
       onPointerDown={(e) => {
         if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
         e.preventDefault();
@@ -1143,6 +1193,12 @@ function TouchOscEncoder({
         } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
           e.preventDefault();
           onDelta(-step, true);
+        } else if (e.key === "PageUp") {
+          e.preventDefault();
+          onDelta(0.1, true);
+        } else if (e.key === "PageDown") {
+          e.preventDefault();
+          onDelta(-0.1, true);
         }
       }}
       className="touch-none focus-visible:outline-2 focus-visible:outline-amber-400"

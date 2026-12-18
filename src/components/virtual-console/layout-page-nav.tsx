@@ -61,15 +61,33 @@ export function LayoutPageNav({
           aria-label="Daftar halaman layout"
           className="hidden items-center gap-1.5 sm:flex"
         >
-          {pages.map((page) => {
+          {pages.map((page, idx) => {
             const selected = page.id === activePageId;
             return (
               <button
                 key={page.id}
                 type="button"
                 role="tab"
+                tabIndex={selected ? 0 : -1}
                 aria-selected={selected}
                 onClick={() => onSelectPage(page.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    onSelectPage(pages[(idx + 1) % pages.length].id);
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    onSelectPage(
+                      pages[(idx - 1 + pages.length) % pages.length].id,
+                    );
+                  } else if (e.key === "Home") {
+                    e.preventDefault();
+                    onSelectPage(pages[0].id);
+                  } else if (e.key === "End") {
+                    e.preventDefault();
+                    onSelectPage(pages[pages.length - 1].id);
+                  }
+                }}
                 className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
                   selected
                     ? "border-amber-500/60 bg-amber-500/20 text-amber-200"

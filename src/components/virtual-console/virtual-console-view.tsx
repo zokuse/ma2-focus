@@ -64,12 +64,19 @@ export function VirtualConsoleView() {
   const txClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && activePageId !== "all") {
+        setActivePageId("all");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
     return () => {
+      window.removeEventListener("keydown", onKeyDown);
       if (txClearTimerRef.current) {
         clearTimeout(txClearTimerRef.current);
       }
     };
-  }, []);
+  }, [activePageId]);
 
   const activeLayout =
     MOCK_CONSOLE_LAYOUTS.find((l) => l.id === selectedLayoutId) ??
@@ -182,6 +189,11 @@ export function VirtualConsoleView() {
       ref={stageRef}
       className="flex flex-col gap-4 rounded-2xl border bg-[#0f1115] p-3 text-neutral-100 shadow-lg sm:p-4"
     >
+      <span className="sr-only" aria-live="polite">
+        {lastEvent
+          ? `${lastEvent.controlName}: ${lastEvent.status}`
+          : "Konsol virtual siap digunakan"}
+      </span>
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <Button
