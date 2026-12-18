@@ -13,6 +13,7 @@ import {
   Sliders,
   Terminal,
   Unlock,
+  Vibrate,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +40,7 @@ export function VirtualConsoleView() {
   );
   const [fitMode, setFitMode] = useState<SurfaceFitMode>("fit");
   const [showBounds, setShowBounds] = useState(false);
+  const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const [scalePct, setScalePct] = useState(45);
   const [locked, setLocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -176,6 +178,21 @@ export function VirtualConsoleView() {
             type="button"
             variant="outline"
             size="sm"
+            onClick={() => setHapticsEnabled((v) => !v)}
+            className={
+              hapticsEnabled
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+                : "border-neutral-700 bg-[#0d0f13] text-neutral-400 hover:bg-neutral-800"
+            }
+          >
+            <Vibrate className="size-3.5" aria-hidden="true" />
+            Getar
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setLocked((v) => !v)}
             className={
               locked
@@ -225,6 +242,7 @@ export function VirtualConsoleView() {
         canvasHeight={activeLayout.canvasHeight}
         fitMode={fitMode}
         showBounds={showBounds}
+        hapticsEnabled={hapticsEnabled}
         locked={locked}
         onScaleChange={handleScaleChange}
         onControlInteract={handleControlInteract}

@@ -2,9 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  computeButtonFeedbackStyles,
+  isToggleButton,
+  resolveButtonPress,
+  resolveButtonRelease,
+  toRgbaCss,
+} from "@/lib/button-feedback";
+import {
   computeControlBoxStyle,
   computeSurfaceScale,
-  toRgbaCss,
   type SurfaceFitMode,
 } from "@/lib/console-geometry";
 import type { ToscLocalBinding, ToscNode } from "@/types/virtual-console";
@@ -24,6 +30,7 @@ interface TouchOscSurfaceProps {
   canvasHeight: number;
   fitMode?: SurfaceFitMode;
   showBounds?: boolean;
+  hapticsEnabled?: boolean;
   locked?: boolean;
   onScaleChange?: (scale: number) => void;
   onControlInteract?: (event: ControlInteractionEvent) => void;
@@ -76,11 +83,15 @@ export function TouchOscSurface({
   canvasHeight,
   fitMode = "fit",
   showBounds = false,
+  hapticsEnabled = true,
   locked = false,
   onScaleChange,
   onControlInteract,
 }: TouchOscSurfaceProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const flashTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
+    {},
+  );
   const [viewport, setViewport] = useState({ width: 1024, height: 640 });
   const [state, setState] = useState<NodeStateMap>(() =>
     buildInitialState(root),
@@ -88,6 +99,26 @@ export function TouchOscSurface({
   const [activePressIds, setActivePressIds] = useState<Record<string, boolean>>(
     {},
   );
+  const [flashingIds, setFlashingIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const timers = flashTimersRef.current;
+    return () => {
+      for (const timer of Object.values(timers)) {
+        clearTimeout(timer);
+      }
+    };
+  }, []);
+
+  const triggerReleaseFlash = (nodeId: string) => {
+    const existing = flashTimersRef.current[nodeId];
+    if (existing) clearTimeout(existing);
+    setFlashingIds((prev) => ({ ...prev, [nodeId]: true }));
+    flashTimersRef.current[nodeId] = setTimeout(() => {
+      setFlashingIds((prev) => ({ ...prev, [nodeId]: false }));
+      delete flashTimersRef.current[nodeId];
+    }, 140);
+  };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -241,59 +272,59 @@ export function TouchOscSurface({
             node={root}
             state={state}
             activePressIds={activePressIds}
+            flashingIds={flashingIds}
+            parentButtonActive={false}
             showBounds={showBounds}
             locked={locked}
             onButtonPress={(node) => {
-              if (locked) return;
-              const isToggle =
-                node.properties.buttonType === 1 ||
-                node.properties.buttonType === 2;
-              if (isToggle) {
-                const cur = state.values[node.id] ?? 0;
-                const nextVal = cur > 0.5 ? 0 : 1;
-                setState((prev) => ({
-                  ...prev,
-                  values: { ...prev.values, [node.id]: nextVal },
-                }));
-                applyLocalBindings(node.localBindings, nextVal);
-                onControlInteract?.({
-                  nodeId: node.id,
-                  controlName: node.properties.name,
-                  controlType: node.type,
-                  action: nextVal > 0.5 ? "toggle-on" : "toggle-off",
-                  value: nextVal,
-                  telnetCommand:
-                    nextVal > 0.5
-                      ? node.telnetPreview?.press
-                      : (node.telnetPreview?.release ??
-                        node.telnetPreview?.press),
-                });
-              } else {
-                setActivePressIds((p) => ({ ...p, [node.id]: true }));
-                setState((prev) => ({
-                  ...prev,
-                  values: { ...prev.values, [node.id]: 1 },
-                }));
-                onControlInteract?.({
-                  nodeId: node.id,
-                  controlName: node.properties.name,
-                  controlType: node.type,
-                  action: "press",
-                  value: 1,
-                  telnetCommand: node.telnetPreview?.press,
-                });
+              const cur = state.values[node.id] ?? 0;
+              const transition = resolveButtonPress(
+                node.properties.buttonType,
+                cur,
+                locked,
+              );
+              if (!transition) return;
+
+              if (hapticsEnabled && typeof navigator !== "undefined") {
+                navigator.vibrate?.(12);
               }
-            }}
-            onButtonRelease={(node) => {
-              const isToggle =
-                node.properties.buttonType === 1 ||
-                node.properties.buttonType === 2;
-              if (isToggle) return;
-              if (!activePressIds[node.id]) return;
-              setActivePressIds((p) => ({ ...p, [node.id]: false }));
+
+              if (transition.isMomentary) {
+                setActivePressIds((p) => ({ ...p, [node.id]: true }));
+              } else {
+                triggerReleaseFlash(node.id);
+                applyLocalBindings(node.localBindings, transition.nextValue);
+              }
+
               setState((prev) => ({
                 ...prev,
-                values: { ...prev.values, [node.id]: 0 },
+                values: { ...prev.values, [node.id]: transition.nextValue },
+              }));
+
+              onControlInteract?.({
+                nodeId: node.id,
+                controlName: node.properties.name,
+                controlType: node.type,
+                action: transition.action,
+                value: transition.nextValue,
+                telnetCommand:
+                  transition.action === "toggle-off"
+                    ? (node.telnetPreview?.release ?? node.telnetPreview?.press)
+                    : node.telnetPreview?.press,
+              });
+            }}
+            onButtonRelease={(node) => {
+              const transition = resolveButtonRelease(
+                node.properties.buttonType,
+                Boolean(activePressIds[node.id]),
+              );
+              if (!transition) return;
+
+              setActivePressIds((p) => ({ ...p, [node.id]: false }));
+              triggerReleaseFlash(node.id);
+              setState((prev) => ({
+                ...prev,
+                values: { ...prev.values, [node.id]: transition.nextValue },
               }));
               if (node.telnetPreview?.release) {
                 onControlInteract?.({
@@ -323,6 +354,8 @@ interface RenderToscNodeProps {
   node: ToscNode;
   state: NodeStateMap;
   activePressIds: Record<string, boolean>;
+  flashingIds: Record<string, boolean>;
+  parentButtonActive: boolean;
   showBounds: boolean;
   locked: boolean;
   onButtonPress: (node: ToscNode) => void;
@@ -335,6 +368,8 @@ function RenderToscNode({
   node,
   state,
   activePressIds,
+  flashingIds,
+  parentButtonActive,
   showBounds,
   locked,
   onButtonPress,
@@ -360,6 +395,13 @@ function RenderToscNode({
   const baseStyle = computeControlBoxStyle(frame, cornerRadius, shape);
 
   if (node.type === "GROUP" || node.type === "GRID" || node.type === "BOX") {
+    const childBtnActive = Boolean(
+      node.children?.some(
+        (c) =>
+          c.type === "BUTTON" &&
+          (Boolean(activePressIds[c.id]) || (state.values[c.id] ?? 0) > 0.5),
+      ),
+    );
     return (
       <div
         style={{
@@ -377,6 +419,8 @@ function RenderToscNode({
             node={child}
             state={state}
             activePressIds={activePressIds}
+            flashingIds={flashingIds}
+            parentButtonActive={childBtnActive}
             showBounds={showBounds}
             locked={locked}
             onButtonPress={onButtonPress}
@@ -419,7 +463,8 @@ function RenderToscNode({
             ? toRgbaCss(color)
             : "transparent",
           border: borderCss,
-          color: toRgbaCss(textColor),
+          color: parentButtonActive ? "#ffffff" : toRgbaCss(textColor),
+          filter: parentButtonActive ? "drop-shadow(0 0 8px rgba(255,255,255,0.65))" : "none",
           fontSize: `${node.properties.textSize ?? 24}px`,
           fontWeight: 700,
           lineHeight: 1.2,
@@ -431,6 +476,7 @@ function RenderToscNode({
           whiteSpace: "pre-wrap",
           pointerEvents: "none",
           letterSpacing: "0.02em",
+          transition: "color 75ms ease, filter 75ms ease",
         }}
       >
         {text}
@@ -441,7 +487,15 @@ function RenderToscNode({
   if (node.type === "BUTTON") {
     const val = state.values[node.id] ?? 0;
     const isActive = Boolean(activePressIds[node.id]) || val > 0.5;
-    const bgAlpha = isActive ? 0.92 : node.properties.background ? 0.28 : 0;
+    const isFlashing = Boolean(flashingIds[node.id]);
+    const isToggle = isToggleButton(node.properties.buttonType);
+    const feedbackStyles = computeButtonFeedbackStyles(color, {
+      hasBackground: Boolean(node.properties.background),
+      hasOutline: Boolean(node.properties.outline),
+      outlineStyle,
+      isActive,
+      isFlashing,
+    });
 
     return (
       <button
@@ -462,6 +516,7 @@ function RenderToscNode({
         }}
         onPointerCancel={() => onButtonRelease(node)}
         onKeyDown={(e) => {
+          if (e.repeat) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             onButtonPress(node);
@@ -473,21 +528,29 @@ function RenderToscNode({
             onButtonRelease(node);
           }
         }}
-        className="touch-none transition-[filter,transform] duration-75 focus-visible:outline-2 focus-visible:outline-amber-400"
+        className="touch-none transition-[background-color,box-shadow,transform] duration-75 focus-visible:outline-2 focus-visible:outline-amber-400"
         style={{
           ...baseStyle,
-          backgroundColor: toRgbaCss(color, bgAlpha),
-          border: node.properties.outline
-            ? `3px ${borderStyle} ${toRgbaCss(color, isActive ? 1 : 0.78)}`
-            : "none",
-          boxShadow: isActive
-            ? `0 0 24px ${toRgbaCss(color, 0.55)}, inset 0 0 14px ${toRgbaCss(color, 0.4)}`
-            : "inset 0 1px 0 rgba(255,255,255,0.06)",
-          transform: isActive ? "scale(0.985)" : "scale(1)",
+          ...feedbackStyles,
           pointerEvents: "auto",
           cursor: locked ? "not-allowed" : "pointer",
         }}
       >
+        {isToggle && (
+          <span
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              top: "10px",
+              right: "10px",
+              width: "12px",
+              height: "12px",
+              borderRadius: "9999px",
+              backgroundColor: isActive ? "#ffffff" : toRgbaCss(color, 0.35),
+              boxShadow: isActive ? "0 0 10px rgba(255,255,255,0.9)" : "none",
+            }}
+          />
+        )}
         {showBounds && (
           <BoundsTag x={frame.x} y={frame.y} w={frame.w} h={frame.h} />
         )}

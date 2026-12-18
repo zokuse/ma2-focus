@@ -1,5 +1,4 @@
 import type {
-  ToscColor,
   ToscFrame,
   ToscNode,
   ToscNodeType,
@@ -99,14 +98,6 @@ export function flattenLayoutControls(
   }
 
   return acc;
-}
-
-export function toRgbaCss(c: ToscColor, alphaMultiplier = 1): string {
-  const r = Math.round(Math.max(0, Math.min(1, c.r)) * 255);
-  const g = Math.round(Math.max(0, Math.min(1, c.g)) * 255);
-  const b = Math.round(Math.max(0, Math.min(1, c.b)) * 255);
-  const a = Math.max(0, Math.min(1, c.a * alphaMultiplier));
-  return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
 export function computeControlBoxStyle(
