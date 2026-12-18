@@ -40,7 +40,9 @@ export interface Ma2ConsoleController {
     tiltInverted: boolean;
   };
   onPanTiltMove: (pan: number, tilt: number) => void;
+  onPanTiltDelta: (dxNorm: number, dyNorm: number) => void;
   onPanTiltReset: () => void;
+  attrOffsets?: Record<string, number>;
   onTogglePanLock: () => void;
   onToggleTiltLock: () => void;
   onTogglePanInvert: () => void;
@@ -765,11 +767,16 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         {[0, 1, 2, 3].map((idx) => {
           const attr = attrs[idx];
           const key = `enc-${idx + 1}`;
+          const offsetVal = ctrl.attrOffsets?.[attr];
+          const readout =
+            offsetVal !== undefined && Math.abs(offsetVal) >= 0.1
+              ? `${attr} (${offsetVal > 0 ? "+" : ""}${offsetVal.toFixed(1)})`
+              : attr;
           return (
             <div key={key} className="flex h-full items-center justify-center">
               <Ma2RotaryEncoder
                 label={String(idx + 1)}
-                subLabel={attr}
+                subLabel={readout}
                 value={encoderValues[key] ?? 0.5}
                 precision={ctrl.precision}
                 locked={locked}
@@ -897,6 +904,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           onTogglePanInvert={ctrl.onTogglePanInvert}
           onToggleTiltInvert={ctrl.onToggleTiltInvert}
           onMove={ctrl.onPanTiltMove}
+          onRelativeDelta={ctrl.onPanTiltDelta}
           onReset={ctrl.onPanTiltReset}
         />
 
@@ -1153,24 +1161,38 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         <div className="grid grid-cols-2 items-center justify-items-center gap-4 px-8">
           <Ma2RotaryEncoder
             label="Pan"
+            subLabel={
+              ctrl.attrOffsets?.Pan !== undefined &&
+              Math.abs(ctrl.attrOffsets.Pan) >= 0.1
+                ? `${ctrl.attrOffsets.Pan > 0 ? "+" : ""}${ctrl.attrOffsets.Pan.toFixed(1)}°`
+                : undefined
+            }
             value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
             precision={ctrl.precision}
             locked={locked}
             className="h-full max-h-[200px]"
-            onStep={(d) => {
-              const nextPan = Math.max(-1, Math.min(1, panTilt.pan + d * 2));
-              ctrl.onPanTiltMove(nextPan, panTilt.tilt);
+            onStep={(d, nextVal) => {
+              if (panTilt.panLocked) return;
+              const signed = d * (panTilt.panInverted ? -1 : 1);
+              ctrl.onEncoderStep("pan", "Pan", "Pan", signed, nextVal);
             }}
           />
           <Ma2RotaryEncoder
             label="Tilt"
+            subLabel={
+              ctrl.attrOffsets?.Tilt !== undefined &&
+              Math.abs(ctrl.attrOffsets.Tilt) >= 0.1
+                ? `${ctrl.attrOffsets.Tilt > 0 ? "+" : ""}${ctrl.attrOffsets.Tilt.toFixed(1)}°`
+                : undefined
+            }
             value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
             precision={ctrl.precision}
             locked={locked}
             className="h-full max-h-[200px]"
-            onStep={(d) => {
-              const nextTilt = Math.max(-1, Math.min(1, panTilt.tilt + d * 2));
-              ctrl.onPanTiltMove(panTilt.pan, nextTilt);
+            onStep={(d, nextVal) => {
+              if (panTilt.tiltLocked) return;
+              const signed = d * (panTilt.tiltInverted ? -1 : 1);
+              ctrl.onEncoderStep("tilt", "Tilt", "Tilt", signed, nextVal);
             }}
           />
         </div>
@@ -1283,6 +1305,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           onTogglePanInvert={ctrl.onTogglePanInvert}
           onToggleTiltInvert={ctrl.onToggleTiltInvert}
           onMove={ctrl.onPanTiltMove}
+          onRelativeDelta={ctrl.onPanTiltDelta}
           onReset={ctrl.onPanTiltReset}
         />
 

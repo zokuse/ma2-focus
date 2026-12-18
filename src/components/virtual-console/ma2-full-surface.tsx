@@ -23,6 +23,11 @@ import {
   type ExecBankTheme,
   type Ma2PageId,
 } from "@/components/virtual-console/ma2-widgets";
+import {
+  DeltaAccumulator,
+  formatMa2RelativeAttributeCommand,
+  getAttributeFullTurnUnits,
+} from "@/lib/encoder-command";
 import { MultiNodeCoalescer } from "@/lib/pointer-input";
 import {
   createDefaultShowfileData,
@@ -151,6 +156,7 @@ export function Ma2FullSurface({
   const [storeDialog, setStoreDialog] = useState<StoreDialogTarget | null>(
     null,
   );
+  const [attrOffsets, setAttrOffsets] = useState<Record<string, number>>({});
 
   useEffect(() => {
     try {
@@ -166,6 +172,9 @@ export function Ma2FullSurface({
   const coalescerRef = useRef<MultiNodeCoalescer<FullSurfaceDispatchEvent> | null>(
     null,
   );
+  const deltaAccRef = useRef<
+    DeltaAccumulator<{ label: string; attrName: string }> | null
+  >(null);
   const dispatchRef = useRef(onDispatchCommand);
   useEffect(() => {
     dispatchRef.current = onDispatchCommand;
@@ -173,9 +182,14 @@ export function Ma2FullSurface({
 
   useEffect(() => {
     const coalescer = new MultiNodeCoalescer<FullSurfaceDispatchEvent>(65);
+    const deltaAcc = new DeltaAccumulator<{ label: string; attrName: string }>(
+      60,
+    );
     coalescerRef.current = coalescer;
+    deltaAccRef.current = deltaAcc;
     return () => {
       coalescer.clearAll();
+      deltaAcc.clearAll();
     };
   }, []);
 
@@ -494,15 +508,81 @@ export function Ma2FullSurface({
       const tiltDeg = Math.round(
         nextTilt * 135 * (panTilt.tiltInverted ? -1 : 1),
       );
+      setAttrOffsets((prev) => ({ ...prev, Pan: panDeg, Tilt: tiltDeg }));
       scheduleThrottled(
         "pan-tilt-pad",
         `Pan ${panDeg}° / Tilt ${tiltDeg}°`,
         `Attribute "Pan" At ${panDeg}; Attribute "Tilt" At ${tiltDeg}`,
       );
     },
+    onPanTiltDelta: (dxNorm, dyNorm) => {
+      const signedDx = dxNorm * (panTilt.panInverted ? -1 : 1);
+      const signedDy = dyNorm * (panTilt.tiltInverted ? -1 : 1);
+      const deltaPanDeg = signedDx * 135;
+      const deltaTiltDeg = signedDy * 90;
+
+      setPanTilt((prev) => {
+        const nextPan = Math.max(-1, Math.min(1, prev.pan + dxNorm));
+        const nextTilt = Math.max(-1, Math.min(1, prev.tilt + dyNorm));
+        return { ...prev, pan: nextPan, tilt: nextTilt };
+      });
+      setEncoderValues((prev) => ({
+        ...prev,
+        pan: (((prev.pan ?? 0.5) + dxNorm / 2) % 1 + 1) % 1,
+        tilt: (((prev.tilt ?? 0.5) + dyNorm / 2) % 1 + 1) % 1,
+      }));
+
+      if (Math.abs(deltaPanDeg) >= 0.05) {
+        setAttrOffsets((prev) => ({
+          ...prev,
+          Pan: Math.round(((prev.Pan ?? 0) + deltaPanDeg) * 10) / 10,
+        }));
+        deltaAccRef.current?.push(
+          "attr:Pan",
+          deltaPanDeg,
+          { label: "Pan", attrName: "Pan" },
+          (sumDelta, meta) => {
+            const cmd = formatMa2RelativeAttributeCommand(
+              meta.attrName,
+              sumDelta,
+            );
+            if (!cmd) return;
+            dispatchRef.current({
+              nodeId: "attr-Pan",
+              controlName: meta.label,
+              telnetCommand: cmd,
+            });
+          },
+        );
+      }
+      if (Math.abs(deltaTiltDeg) >= 0.05) {
+        setAttrOffsets((prev) => ({
+          ...prev,
+          Tilt: Math.round(((prev.Tilt ?? 0) + deltaTiltDeg) * 10) / 10,
+        }));
+        deltaAccRef.current?.push(
+          "attr:Tilt",
+          deltaTiltDeg,
+          { label: "Tilt", attrName: "Tilt" },
+          (sumDelta, meta) => {
+            const cmd = formatMa2RelativeAttributeCommand(
+              meta.attrName,
+              sumDelta,
+            );
+            if (!cmd) return;
+            dispatchRef.current({
+              nodeId: "attr-Tilt",
+              controlName: meta.label,
+              telnetCommand: cmd,
+            });
+          },
+        );
+      }
+    },
     onPanTiltReset: () => {
       setPanTilt((prev) => ({ ...prev, pan: 0, tilt: 0 }));
       setEncoderValues((prev) => ({ ...prev, pan: 0.5, tilt: 0.5 }));
+      setAttrOffsets((prev) => ({ ...prev, Pan: 0, Tilt: 0 }));
       sendImmediate(
         "Reset Pan/Tilt",
         `Attribute "Pan" At 0; Attribute "Tilt" At 0`,
@@ -524,15 +604,27 @@ export function Ma2FullSurface({
     },
     onEncoderStep: (key, label, attrName, deltaNorm, nextVal) => {
       setEncoderValues((prev) => ({ ...prev, [key]: nextVal }));
-      const stepSigned = deltaNorm * 100;
-      const formattedDelta =
-        stepSigned >= 0
-          ? `+${stepSigned.toFixed(1)}`
-          : stepSigned.toFixed(1);
-      scheduleThrottled(
-        key,
-        label,
-        `Attribute "${attrName}" At ${formattedDelta}`,
+      const deltaUnits = deltaNorm * getAttributeFullTurnUnits(attrName);
+      setAttrOffsets((prev) => ({
+        ...prev,
+        [attrName]: Math.round(((prev[attrName] ?? 0) + deltaUnits) * 10) / 10,
+      }));
+      deltaAccRef.current?.push(
+        `attr:${attrName}`,
+        deltaUnits,
+        { label, attrName },
+        (sumDelta, meta) => {
+          const cmd = formatMa2RelativeAttributeCommand(
+            meta.attrName,
+            sumDelta,
+          );
+          if (!cmd) return;
+          dispatchRef.current({
+            nodeId: `attr-${meta.attrName}`,
+            controlName: meta.label,
+            telnetCommand: cmd,
+          });
+        },
       );
     },
     onImmediateCommand: sendImmediate,
@@ -541,6 +633,7 @@ export function Ma2FullSurface({
     onSelectPage: selectPage,
     showfile,
     selectedFixtureIds,
+    attrOffsets,
   };
 
   return (

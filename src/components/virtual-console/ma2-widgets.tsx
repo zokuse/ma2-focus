@@ -412,8 +412,8 @@ export function Ma2RotaryEncoder({
 }
 
 interface Ma2PanTiltPadProps {
-  pan: number; // -1..1
-  tilt: number; // -1..1
+  pan: number; // -1..1 visual puck position
+  tilt: number; // -1..1 visual puck position
   panLocked: boolean;
   tiltLocked: boolean;
   panInverted: boolean;
@@ -426,6 +426,7 @@ interface Ma2PanTiltPadProps {
   onTogglePanInvert: () => void;
   onToggleTiltInvert: () => void;
   onMove: (nextPan: number, nextTilt: number) => void;
+  onRelativeDelta?: (dxNorm: number, dyNorm: number) => void;
   onReset: () => void;
 }
 
@@ -444,11 +445,13 @@ export function Ma2PanTiltPad({
   onTogglePanInvert,
   onToggleTiltInvert,
   onMove,
+  onRelativeDelta,
   onReset,
 }: Ma2PanTiltPadProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
   const prevPosRef = useRef<{ x: number; y: number } | null>(null);
+  const [padMode, setPadMode] = useState<"rel" | "abs">("rel");
   const scale = precision === "ultra" ? 0.15 : precision === "fine" ? 0.4 : 1;
 
   const puckLeftPct = ((pan + 1) / 2) * 100;
@@ -466,31 +469,43 @@ export function Ma2PanTiltPad({
         e.currentTarget.setPointerCapture?.(e.pointerId);
         prevPosRef.current = { x: e.clientX, y: e.clientY };
 
-        const rect = e.currentTarget.getBoundingClientRect();
-        if (scale === 1 && rect.width > 0 && rect.height > 0) {
-          const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-          const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
-          const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
-          const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
-          onMove(nextPan, nextTilt);
+        if (padMode === "abs") {
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+            const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
+            const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
+            onMove(nextPan, nextTilt);
+          }
         }
       }}
       onPointerMove={(e) => {
         if (locked || pointerIdRef.current !== e.pointerId) return;
         const rect = e.currentTarget.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        if (scale === 1) {
+
+        if (padMode === "abs") {
           const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
           const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
           const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
           onMove(nextPan, nextTilt);
         } else if (prevPosRef.current) {
-          const dx = ((e.clientX - prevPosRef.current.x) / rect.width) * 2 * scale;
-          const dy = -((e.clientY - prevPosRef.current.y) / rect.height) * 2 * scale;
-          const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, pan + dx));
-          const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, tilt + dy));
-          onMove(nextPan, nextTilt);
+          const rawDx = ((e.clientX - prevPosRef.current.x) / rect.width) * 2 * scale;
+          const rawDy = -((e.clientY - prevPosRef.current.y) / rect.height) * 2 * scale;
+          const dx = panLocked ? 0 : rawDx;
+          const dy = tiltLocked ? 0 : rawDy;
+          if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) {
+            if (onRelativeDelta) {
+              onRelativeDelta(dx, dy);
+            } else {
+              onMove(
+                Math.max(-1, Math.min(1, pan + dx)),
+                Math.max(-1, Math.min(1, tilt + dy)),
+              );
+            }
+          }
         }
         prevPosRef.current = { x: e.clientX, y: e.clientY };
       }}
@@ -509,6 +524,23 @@ export function Ma2PanTiltPad({
         locked ? "cursor-not-allowed opacity-75" : "cursor-crosshair"
       } ${className}`}
     >
+      {/* Rel / Abs toggle pill (top-left) */}
+      <button
+        type="button"
+        onClick={() => setPadMode((m) => (m === "rel" ? "abs" : "rel"))}
+        title={
+          padMode === "rel"
+            ? "Mode Relatif (mengubah dari nilai terakhir console)"
+            : "Mode Absolut (lompat ke sudut koordinat pad)"
+        }
+        className={`absolute top-1 left-1 z-10 rounded border px-1.5 py-0.5 text-[9px] font-semibold transition-colors ${
+          padMode === "rel"
+            ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+            : "border-cyan-500/50 bg-cyan-500/15 text-cyan-200"
+        }`}
+      >
+        {padMode === "rel" ? "REL" : "ABS"}
+      </button>
       {/* Crosshair Axes */}
       <div
         className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#8c5a12]"
