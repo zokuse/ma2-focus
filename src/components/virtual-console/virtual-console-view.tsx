@@ -1,0 +1,226 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Lock,
+  Maximize2,
+  Minimize2,
+  Radio,
+  Sliders,
+  Terminal,
+  Unlock,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { MOCK_CONSOLE_LAYOUTS } from "@/lib/mock-console-layout";
+import {
+  TouchOscSurface,
+  type ControlInteractionEvent,
+} from "@/components/virtual-console/touch-osc-surface";
+
+interface DispatchLogItem {
+  id: number;
+  time: string;
+  controlName: string;
+  command: string;
+  status: "STUB_SENT" | "UNMAPPED";
+}
+
+export function VirtualConsoleView() {
+  const [selectedLayoutId, setSelectedLayoutId] = useState(
+    MOCK_CONSOLE_LAYOUTS[0].id,
+  );
+  const [locked, setLocked] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [lastEvent, setLastEvent] = useState<DispatchLogItem | null>(null);
+  const [history, setHistory] = useState<DispatchLogItem[]>([]);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const seqRef = useRef(0);
+
+  const activeLayout =
+    MOCK_CONSOLE_LAYOUTS.find((l) => l.id === selectedLayoutId) ??
+    MOCK_CONSOLE_LAYOUTS[0];
+
+  const handleControlInteract = useCallback((ev: ControlInteractionEvent) => {
+    seqRef.current += 1;
+    const item: DispatchLogItem = {
+      id: seqRef.current,
+      time: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+      controlName: ev.controlName,
+      command:
+        ev.telnetCommand ??
+        `[Lokal UI] ${ev.controlName} (${ev.action}: ${ev.value})`,
+      status: ev.telnetCommand ? "STUB_SENT" : "UNMAPPED",
+    };
+    setLastEvent(item);
+    setHistory((prev) => [item, ...prev].slice(0, 6));
+  }, []);
+
+  const toggleFullscreen = async () => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      await el.requestFullscreen?.();
+      setIsFullscreen(true);
+    } else {
+      await document.exitFullscreen?.();
+      setIsFullscreen(false);
+    }
+  };
+
+  return (
+    <div
+      ref={stageRef}
+      className="flex flex-col gap-4 rounded-2xl border bg-[#0f1115] p-3 text-neutral-100 shadow-lg sm:p-4"
+    >
+      {/* Top Console Header Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="text-neutral-300 hover:bg-neutral-800 hover:text-white"
+          >
+            <Link href="/app">
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Dashboard
+            </Link>
+          </Button>
+          <div className="h-5 w-px bg-neutral-800" aria-hidden="true" />
+          <div className="flex items-center gap-2">
+            <Sliders className="size-4 text-amber-400" aria-hidden="true" />
+            <div>
+              <h1 className="text-sm font-semibold tracking-tight text-white sm:text-base">
+                Virtual Console grandMA2
+              </h1>
+              <p className="text-xs text-neutral-400">
+                UI/UX Layout TouchOSC · Eksekusi via Telnet (Mode Preview Stub)
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Layout preset selector (stub data) */}
+          <label className="sr-only" htmlFor="layout-preset-select">
+            Pilih layout konsol
+          </label>
+          <select
+            id="layout-preset-select"
+            value={activeLayout.id}
+            onChange={(e) => setSelectedLayoutId(e.target.value)}
+            className="h-9 rounded-lg border border-neutral-700 bg-[#0d0f13] px-3 text-xs font-medium text-neutral-100 focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            {MOCK_CONSOLE_LAYOUTS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Telnet stub status pill */}
+          <span className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300">
+            <Radio className="size-3.5" aria-hidden="true" />
+            Telnet Stub · Siap
+          </span>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setLocked((v) => !v)}
+            className={
+              locked
+                ? "border-red-500/60 bg-red-500/15 text-red-200 hover:bg-red-500/25"
+                : "border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
+            }
+          >
+            {locked ? (
+              <>
+                <Lock className="size-3.5" aria-hidden="true" />
+                Terkunci
+              </>
+            ) : (
+              <>
+                <Unlock className="size-3.5" aria-hidden="true" />
+                Kunci
+              </>
+            )}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={toggleFullscreen}
+            className="border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="size-3.5" aria-hidden="true" />
+                Keluar Penuh
+              </>
+            ) : (
+              <>
+                <Maximize2 className="size-3.5" aria-hidden="true" />
+                Layar Penuh
+              </>
+            )}
+          </Button>
+        </div>
+      </header>
+
+      {/* Main TouchOSC Proportional Surface */}
+      <TouchOscSurface
+        key={activeLayout.id}
+        root={activeLayout.root}
+        canvasWidth={activeLayout.canvasWidth}
+        canvasHeight={activeLayout.canvasHeight}
+        locked={locked}
+        onControlInteract={handleControlInteract}
+      />
+
+      {/* Telnet Command Execution Preview Strip */}
+      <footer className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-neutral-300">
+            <Terminal className="size-4 text-amber-400" aria-hidden="true" />
+            <span className="font-medium">Pratinjau Perintah Telnet:</span>
+            {lastEvent ? (
+              <code className="rounded bg-black/50 px-2 py-0.5 font-mono text-amber-300">
+                {lastEvent.command}
+              </code>
+            ) : (
+              <span className="text-neutral-400">
+                Tekan tombol, geser fader, atau putar Dim Wheel pada layout di
+                atas.
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-[11px] text-neutral-400">
+            Sumber UI: {activeLayout.sourceFilename} ({activeLayout.canvasWidth}
+            ×{activeLayout.canvasHeight})
+          </span>
+        </div>
+
+        {history.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 border-t border-neutral-800/80 pt-2">
+            {history.map((item) => (
+              <span
+                key={item.id}
+                className="inline-flex items-center gap-1.5 rounded border border-neutral-800 bg-[#0d0f13] px-2 py-0.5 font-mono text-[11px] text-neutral-300"
+              >
+                <span className="text-neutral-500">{item.time}</span>
+                <span className="text-amber-300">{item.controlName}</span>
+                <span className="text-neutral-500">→</span>
+                <span>{item.command}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </footer>
+    </div>
+  );
+}

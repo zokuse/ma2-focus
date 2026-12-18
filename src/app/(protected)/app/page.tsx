@@ -39,10 +39,15 @@ export default async function AppPage() {
           A reading list? A space for project ideas? Tell your AI editor what
           you need, and build from this blank canvas.
         </p>
-        <blockquote className="my-6 border-l-2 border-primary/50 pl-4 text-sm leading-7 text-muted-foreground">
-          {prompt}
-        </blockquote>
-        <CopyPrompt text={prompt} />
+        <div className="my-6 flex flex-wrap items-center gap-3">
+          <Button asChild>
+            <Link href="/console">
+              Buka Konsol Virtual
+              <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </Button>
+          <CopyPrompt text={prompt} />
+        </div>
       </section>
       {isAdmin && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card px-5 py-4">
