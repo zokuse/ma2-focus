@@ -49,6 +49,7 @@ interface Ma2FullSurfaceProps {
   onAppendToken: (token: string) => void;
   onExecuteBuffer: () => void;
   onDispatchCommand: (ev: FullSurfaceDispatchEvent) => void;
+  onLocalStatus?: (controlName: string, message: string, isError?: boolean) => void;
   onPageChange?: (page: Ma2PageId) => void;
 }
 
@@ -117,6 +118,7 @@ export function Ma2FullSurface({
   onAppendToken,
   onExecuteBuffer,
   onDispatchCommand,
+  onLocalStatus,
   onPageChange,
 }: Ma2FullSurfaceProps) {
   const [activePage, setActivePage] = useState<Ma2PageId>("main");
@@ -180,6 +182,10 @@ export function Ma2FullSurface({
   useEffect(() => {
     dispatchRef.current = onDispatchCommand;
   }, [onDispatchCommand]);
+  const localStatusRef = useRef(onLocalStatus);
+  useEffect(() => {
+    localStatusRef.current = onLocalStatus;
+  }, [onLocalStatus]);
 
   useEffect(() => {
     const coalescer = new MultiNodeCoalescer<FullSurfaceDispatchEvent>(65);
@@ -271,11 +277,11 @@ export function Ma2FullSurface({
       });
       const data = await res.json();
       if (!data.ok) {
-        dispatchRef.current({
-          nodeId: "sync-ma2",
-          controlName: "Sync Showfile",
-          telnetCommand: `/* ${data.errorMessage ?? "Sync gagal — pastikan Telnet Real terhubung"} */`,
-        });
+        localStatusRef.current?.(
+          "Sync Showfile",
+          data.errorMessage ?? "Sync gagal — pastikan Telnet Real terhubung",
+          true,
+        );
         return;
       }
 
@@ -371,17 +377,16 @@ export function Ma2FullSurface({
       });
 
       const fixCount = fetchedFixtures.length || textFixtures.length;
-      dispatchRef.current({
-        nodeId: "sync-ma2",
-        controlName: "Sync Showfile MA2",
-        telnetCommand: `Sync (${data.syncMode ?? "telnet"}): ${fixCount} Fix, ${fetchedGroups.length} Grp, ${fetchedPresets.length} Pos`,
-      });
+      localStatusRef.current?.(
+        "Sync Showfile MA2",
+        `Sync (${data.syncMode ?? "telnet"}): ${fixCount} Fix, ${fetchedGroups.length} Grp, ${fetchedPresets.length} Pos`,
+      );
     } catch (err) {
-      dispatchRef.current({
-        nodeId: "sync-ma2",
-        controlName: "Sync Showfile",
-        telnetCommand: `Sync Error: ${err instanceof Error ? err.message : "Network error"}`,
-      });
+      localStatusRef.current?.(
+        "Sync Showfile",
+        `Sync Error: ${err instanceof Error ? err.message : "Network error"}`,
+        true,
+      );
     } finally {
       setIsSyncing(false);
     }
@@ -432,17 +437,16 @@ export function Ma2FullSurface({
         };
       });
 
-      dispatchRef.current({
-        nodeId: "import-xml",
-        controlName: "Import XML",
-        telnetCommand: `Loaded ${file.name}: ${parsed.fixtures.length} Fix, ${parsed.presets.length} Pos, ${parsed.groups.length} Grp`,
-      });
+      localStatusRef.current?.(
+        "Import XML",
+        `Loaded ${file.name}: ${parsed.fixtures.length} Fix, ${parsed.presets.length} Pos, ${parsed.groups.length} Grp`,
+      );
     } catch (err) {
-      dispatchRef.current({
-        nodeId: "import-xml",
-        controlName: "Import XML Error",
-        telnetCommand: err instanceof Error ? err.message : "XML invalid",
-      });
+      localStatusRef.current?.(
+        "Import XML Error",
+        err instanceof Error ? err.message : "XML invalid",
+        true,
+      );
     }
   }, []);
 
@@ -471,7 +475,7 @@ export function Ma2FullSurface({
     precision,
     onChangePrecision: (next) => {
       setPrecision(next);
-      sendImmediate(`Precision ${next}`, `/* Precision: ${next} */`);
+      localStatusRef.current?.("Precision", `Encoder: ${next.toUpperCase()}`);
     },
     execTheme,
     faderPage,

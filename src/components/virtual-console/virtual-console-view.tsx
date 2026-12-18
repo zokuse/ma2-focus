@@ -233,6 +233,30 @@ export function VirtualConsoleView() {
     [transportMode, connectionState, activeProfile, realPrompt],
   );
 
+  const recordLocalStatus = useCallback(
+    (controlName: string, message: string, isError = false) => {
+      seqRef.current += 1;
+      const curSeq = seqRef.current;
+      const item: ExecutionLogEntry = {
+        id: curSeq,
+        time: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+        controlName,
+        command: `[Local] ${message}`,
+        replyLine: message,
+        errorMessage: isError ? message : undefined,
+        plainError: isError
+          ? translateTelnetErrorToPlainLanguage(message)
+          : undefined,
+        status: isError ? "ERROR" : "EXECUTED",
+        latencyMs: 0,
+        prompt: realPrompt,
+      };
+      setLastEvent(item);
+      setHistory((prev) => [item, ...prev].slice(0, 20));
+    },
+    [realPrompt],
+  );
+
   const appendToken = useCallback((token: string) => {
     setCmdTokens((prev) => {
       if (prev.length > 0 && /^[0-9.]$/.test(token)) {
@@ -412,6 +436,7 @@ export function VirtualConsoleView() {
         onDispatchCommand={(ev) => {
           void dispatchCommand(ev.controlName, ev.telnetCommand);
         }}
+        onLocalStatus={recordLocalStatus}
       />
 
       {/* Popover: Telnet Connection Setup */}

@@ -798,7 +798,12 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           label="Esc"
           locked={locked}
           className="min-h-[40px] md:min-h-0"
-          onPress={() => ctrl.onImmediateCommand("Esc", "Esc")}
+          onPress={() =>
+            ctrl.onImmediateCommand(
+              "Esc",
+              "Lua 'gma.canbus.hardkey(54,true,false);gma.canbus.hardkey(54,false,false)'",
+            )
+          }
         />
         <Ma2KeyButton
           label="Oops"
@@ -1122,7 +1127,16 @@ export function Ma2ActionsButtonsPage({ ctrl }: { ctrl: Ma2ConsoleController }) 
         <Ma2KeyButton label="Please" locked={locked} onPress={ctrl.onExecuteBuffer} />
         <Ma2KeyButton label="Clear" locked={locked} onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")} />
         <Ma2KeyButton label="Update" locked={locked} onPress={() => ctrl.onTokenKey("Update")} />
-        <Ma2KeyButton label="Esc" locked={locked} onPress={() => ctrl.onImmediateCommand("Esc", "Esc")} />
+        <Ma2KeyButton
+          label="Esc"
+          locked={locked}
+          onPress={() =>
+            ctrl.onImmediateCommand(
+              "Esc",
+              "Lua 'gma.canbus.hardkey(54,true,false);gma.canbus.hardkey(54,false,false)'",
+            )
+          }
+        />
         <Ma2KeyButton label="Select" locked={locked} onPress={() => ctrl.onTokenKey("Select")} />
         <Ma2KeyButton label="Pause" locked={locked} onPress={() => ctrl.onImmediateCommand("Pause", "Pause")} />
         <Ma2KeyButton label="On" locked={locked} onPress={() => ctrl.onTokenKey("On")} />
@@ -1335,7 +1349,12 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               label="Esc"
               locked={locked}
               className="min-h-[44px] md:min-h-0"
-              onPress={() => ctrl.onImmediateCommand("Esc", "Esc")}
+              onPress={() =>
+                ctrl.onImmediateCommand(
+                  "Esc",
+                  "Lua 'gma.canbus.hardkey(54,true,false);gma.canbus.hardkey(54,false,false)'",
+                )
+              }
             />
             <Ma2KeyButton
               label="Oops"
