@@ -1,13 +1,21 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Send,
   Terminal,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  filterExecutionLog,
+  summarizeExecutionLog,
+  type ExecutionFilter,
+} from "@/lib/execution-stats";
 
 export interface ExecutionLogEntry {
   id: number;
@@ -27,6 +35,8 @@ interface ExecutionLogPanelProps {
   isSending: boolean;
   sentCount: number;
   simulateError: boolean;
+  activePrompt: string;
+  onSendManualCommand: (command: string) => void;
   onToggleSimulateError: () => void;
   onClearHistory: () => void;
   sourceLabel: string;
@@ -52,16 +62,40 @@ export function ExecutionLogPanel({
   isSending,
   sentCount,
   simulateError,
+  activePrompt,
+  onSendManualCommand,
   onToggleSimulateError,
   onClearHistory,
   sourceLabel,
 }: ExecutionLogPanelProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [filter, setFilter] = useState<ExecutionFilter>("all");
+  const [manualCmd, setManualCmd] = useState("");
+
+  const stats = useMemo(() => summarizeExecutionLog(history), [history]);
+  const filteredRows = useMemo(
+    () => filterExecutionLog(history, filter),
+    [history, filter],
+  );
+
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = manualCmd.trim();
+    if (!trimmed) return;
+    onSendManualCommand(trimmed);
+    setManualCmd("");
+  };
+
   return (
-    <footer className="flex flex-col gap-2.5 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3 text-xs">
+    <section
+      aria-label="Panel status eksekusi perintah Telnet"
+      className="flex flex-col gap-2.5 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3 text-xs"
+    >
+      {/* Top status bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-neutral-300">
           <Terminal className="size-4 shrink-0 text-amber-400" aria-hidden="true" />
-          <span className="font-medium">Indikator Perintah:</span>
+          <span className="font-medium">Status Eksekusi:</span>
 
           <span
             className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
@@ -103,8 +137,8 @@ export function ExecutionLogPanel({
             </>
           ) : (
             <span className="text-neutral-400">
-              Tekan tombol, geser fader, atau putar Dim Wheel untuk melihat
-              indikator perintah terkirim.
+              Tekan tombol, geser fader, atau gunakan Command Line di panel
+              detail.
             </span>
           )}
         </div>
@@ -135,9 +169,26 @@ export function ExecutionLogPanel({
               Bersihkan
             </Button>
           )}
-          <span className="font-mono text-[11px] text-neutral-400">
-            {sourceLabel}
-          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+            className="h-7 border-neutral-700 bg-[#0d0f13] px-2.5 text-[11px] text-neutral-200 hover:bg-neutral-800"
+          >
+            {expanded ? (
+              <>
+                Tutup Detail
+                <ChevronUp className="size-3.5" aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                Detail Eksekusi ({history.length})
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              </>
+            )}
+          </Button>
         </div>
       </div>
 
@@ -147,21 +198,132 @@ export function ExecutionLogPanel({
         </p>
       )}
 
-      {history.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t border-neutral-800/80 pt-2">
-          {history.map((item) => (
-            <span
-              key={item.id}
-              className="inline-flex items-center gap-1.5 rounded border border-neutral-800 bg-[#0d0f13] px-2 py-0.5 font-mono text-[11px] text-neutral-300"
-            >
-              <span className="text-neutral-500">{item.time}</span>
-              <span className="text-amber-300">{item.controlName}</span>
-              <span className="text-neutral-500">→</span>
-              <span>{item.command}</span>
+      {/* Expanded execution status drawer */}
+      {expanded && (
+        <div className="flex flex-col gap-3 border-t border-neutral-800 pt-3">
+          {/* Telemetry summary & filters */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+              <span className="rounded border border-neutral-800 bg-[#0d0f13] px-2.5 py-1 text-neutral-300">
+                Total: <strong className="text-white">{stats.total}</strong>
+              </span>
+              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+                Berhasil: <strong>{stats.executed}</strong>
+              </span>
+              <span className="rounded border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-red-300">
+                Ditahan/Error: <strong>{stats.failedOrBlocked}</strong>
+              </span>
+              <span className="rounded border border-neutral-800 bg-[#0d0f13] px-2.5 py-1 text-neutral-300">
+                Latensi rata-rata:{" "}
+                <strong className="text-amber-300">
+                  {stats.avgLatencyMs}ms
+                </strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  ["all", "Semua"],
+                  ["success", "Terkirim"],
+                  ["error", "Gagal / Ditahan"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    filter === key
+                      ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
+                      : "border-neutral-800 bg-[#0d0f13] text-neutral-400 hover:text-neutral-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Telnet Command Line test input */}
+          <form
+            onSubmit={handleManualSubmit}
+            className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-800 bg-[#0d0f13] px-3 py-2"
+          >
+            <span className="font-mono text-[11px] text-amber-400">
+              {activePrompt}
             </span>
-          ))}
+            <label htmlFor="manual-telnet-cmd" className="sr-only">
+              Perintah Telnet manual
+            </label>
+            <input
+              id="manual-telnet-cmd"
+              type="text"
+              value={manualCmd}
+              onChange={(e) => setManualCmd(e.target.value)}
+              placeholder="Uji perintah Telnet, mis. Fixture 1 Thru 10 At Full"
+              className="min-w-[200px] flex-1 bg-transparent font-mono text-xs text-white placeholder:text-neutral-500 focus:outline-none"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              className="h-7 bg-amber-500 px-3 text-[11px] font-semibold text-black hover:bg-amber-400"
+            >
+              Kirim Cmd
+            </Button>
+          </form>
+
+          {/* Execution history table */}
+          {filteredRows.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-neutral-800 px-4 py-6 text-center text-neutral-400">
+              Belum ada riwayat eksekusi pada filter ini.
+            </p>
+          ) : (
+            <div className="max-h-56 overflow-auto rounded-lg border border-neutral-800 bg-[#0d0f13]">
+              <table className="w-full border-collapse text-left font-mono text-[11px]">
+                <thead className="sticky top-0 bg-[#14171f] text-neutral-400">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Waktu</th>
+                    <th className="px-3 py-2 font-medium">Kontrol</th>
+                    <th className="px-3 py-2 font-medium">Perintah</th>
+                    <th className="px-3 py-2 font-medium">Respons Konsol</th>
+                    <th className="px-3 py-2 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800/70">
+                  {filteredRows.map((row) => (
+                    <tr key={row.id} className="hover:bg-white/[0.02]">
+                      <td className="whitespace-nowrap px-3 py-1.5 text-neutral-500">
+                        {row.time}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-1.5 text-amber-300">
+                        {row.controlName}
+                      </td>
+                      <td className="px-3 py-1.5 text-neutral-200">
+                        {row.command}
+                      </td>
+                      <td className="px-3 py-1.5 text-neutral-400">
+                        {row.prompt} {row.replyLine}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-1.5">
+                        <span
+                          className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold ${STATUS_BADGE[row.status]}`}
+                        >
+                          {STATUS_LABEL[row.status]} ({row.latencyMs}ms)
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex justify-end font-mono text-[11px] text-neutral-500">
+            {sourceLabel}
+          </div>
         </div>
       )}
-    </footer>
+    </section>
   );
 }

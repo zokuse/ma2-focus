@@ -143,9 +143,23 @@ export function VirtualConsoleView() {
         prompt: res.prompt,
       };
       setLastEvent(item);
-      setHistory((prev) => [item, ...prev].slice(0, 6));
+      setHistory((prev) => [item, ...prev].slice(0, 25));
     },
     [connectionState, activeProfile, simulateError],
+  );
+
+  const handleSendManualCommand = useCallback(
+    (command: string) => {
+      void handleControlInteract({
+        nodeId: "manual-cmd",
+        controlName: "Command Line",
+        controlType: "TEXT",
+        action: "press",
+        value: 1,
+        telnetCommand: command,
+      });
+    },
+    [handleControlInteract],
   );
 
   const toggleFullscreen = async () => {
@@ -336,6 +350,8 @@ export function VirtualConsoleView() {
         isSending={txIndicator?.status === "SENDING"}
         sentCount={sentCount}
         simulateError={simulateError}
+        activePrompt={activeProfile.prompt}
+        onSendManualCommand={handleSendManualCommand}
         onToggleSimulateError={() => setSimulateError((v) => !v)}
         onClearHistory={() => {
           setHistory([]);
