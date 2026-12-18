@@ -533,9 +533,14 @@ export function Ma2FullSurface({
       );
       setAttrOffsets((prev) => ({ ...prev, Pan: panDeg, Tilt: tiltDeg }));
       scheduleThrottled(
-        "pan-tilt-pad",
-        `Pan ${panDeg}° / Tilt ${tiltDeg}°`,
-        `Attribute "Pan" At ${panDeg}; Attribute "Tilt" At ${tiltDeg}`,
+        "pan-pad-abs",
+        `Pan ${panDeg}°`,
+        `Attribute "Pan" At ${panDeg}`,
+      );
+      scheduleThrottled(
+        "tilt-pad-abs",
+        `Tilt ${tiltDeg}°`,
+        `Attribute "Tilt" At ${tiltDeg}`,
       );
     },
     onPanTiltDelta: (dxNorm, dyNorm) => {
@@ -606,10 +611,8 @@ export function Ma2FullSurface({
       setPanTilt((prev) => ({ ...prev, pan: 0, tilt: 0 }));
       setEncoderValues((prev) => ({ ...prev, pan: 0.5, tilt: 0.5 }));
       setAttrOffsets((prev) => ({ ...prev, Pan: 0, Tilt: 0 }));
-      sendImmediate(
-        "Reset Pan/Tilt",
-        `Attribute "Pan" At 0; Attribute "Tilt" At 0`,
-      );
+      sendImmediate("Reset Pan", `Attribute "Pan" At 0`);
+      sendImmediate("Reset Tilt", `Attribute "Tilt" At 0`);
     },
     onTogglePanLock: () =>
       setPanTilt((prev) => ({ ...prev, panLocked: !prev.panLocked })),

@@ -8,12 +8,15 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { Ma2KeyButton, type Ma2PageId } from "@/components/virtual-console/ma2-widgets";
 import type { Ma2ConsoleController } from "@/components/virtual-console/ma2-pages";
-import type {
-  RigFixture,
-  ShowfileData,
+import {
+  buildMa2FixtureSelectionCommand,
+  type RigFixture,
+  type ShowfileData,
 } from "@/lib/showfile-store";
 import type { StoreDialogActionMode } from "@/components/virtual-console/ma2-store-dialog";
 
@@ -41,6 +44,7 @@ export function Ma2LayoutViewPage({
   const [activeLayoutIdx, setActiveLayoutIdx] = useState(0);
   const [multiSelect, setMultiSelect] = useState(false);
   const [editRigMode, setEditRigMode] = useState(false);
+  const [layoutZoom, setLayoutZoom] = useState(1);
   const [addStartId, setAddStartId] = useState(401);
   const [addCount, setAddCount] = useState(6);
   const [addPrefix, setAddPrefix] = useState("Beam");
@@ -61,35 +65,17 @@ export function Ma2LayoutViewPage({
   const fixtures = activeLayout?.fixtures ?? [];
   const selectedSet = new Set(selectedFixtureIds);
 
-  const formatMa2FixtureRange = (ids: number[]) => {
-    if (ids.length === 0) return "";
-    const ranges: string[] = [];
-    let start = ids[0];
-    let prev = ids[0];
-    for (let i = 1; i < ids.length; i++) {
-      if (ids[i] === prev + 1) {
-        prev = ids[i];
-      } else {
-        ranges.push(start === prev ? `${start}` : `${start} Thru ${prev}`);
-        start = ids[i];
-        prev = ids[i];
-      }
-    }
-    ranges.push(start === prev ? `${start}` : `${start} Thru ${prev}`);
-    return ranges.join(" + ");
-  };
-
   const sendFixtureSelection = (nextIds: number[], labelPrefix = "Select") => {
     const unique = Array.from(new Set(nextIds)).sort((a, b) => a - b);
     onSetSelectedFixtureIds(unique);
+    const cmd = buildMa2FixtureSelectionCommand(fixtures, unique);
     if (unique.length === 0) {
-      ctrl.onImmediateCommand("Clear Selection", "ClearSelection");
+      ctrl.onImmediateCommand("Clear Selection", cmd);
       return;
     }
-    const expr = formatMa2FixtureRange(unique);
     ctrl.onImmediateCommand(
       `${labelPrefix} (${unique.length} Fix)`,
-      `ClearSelection; Fixture ${expr}`,
+      cmd,
     );
   };
 
@@ -144,12 +130,55 @@ export function Ma2LayoutViewPage({
           ))}
           <span className="font-mono text-xs font-medium text-amber-300">
             {selectedFixtureIds.length > 0
-              ? `${selectedFixtureIds.length} terpilih (${selectedFixtureIds.slice(0, 4).join(",")}${selectedFixtureIds.length > 4 ? "…" : ""})`
+              ? `${selectedFixtureIds.length} terpilih (${selectedFixtureIds
+                  .slice(0, 3)
+                  .map(
+                    (id) =>
+                      fixtures.find((f) => f.id === id)?.name ?? `#${id}`,
+                  )
+                  .join(", ")}${selectedFixtureIds.length > 3 ? "…" : ""})`
               : "Tap / drag kotak pilih fixture"}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex items-center rounded-md border border-neutral-700 bg-neutral-900">
+            <button
+              type="button"
+              onClick={() =>
+                setLayoutZoom((z) => Math.max(1, Math.round((z - 0.35) * 100) / 100))
+              }
+              title="Zoom Out Layout"
+              aria-label="Zoom Out"
+              className="inline-flex min-h-[38px] min-w-[36px] items-center justify-center text-neutral-300 hover:text-white disabled:opacity-40"
+              disabled={layoutZoom <= 1}
+            >
+              <ZoomOut className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayoutZoom(1)}
+              title="Reset Zoom 100%"
+              className="min-h-[38px] px-1.5 font-mono text-[11px] font-semibold text-neutral-300 hover:text-white"
+            >
+              {Math.round(layoutZoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setLayoutZoom((z) =>
+                  Math.min(2.4, Math.round((z + 0.35) * 100) / 100),
+                )
+              }
+              title="Zoom In Layout"
+              aria-label="Zoom In"
+              className="inline-flex min-h-[38px] min-w-[36px] items-center justify-center text-neutral-300 hover:text-white disabled:opacity-40"
+              disabled={layoutZoom >= 2.4}
+            >
+              <ZoomIn className="size-3.5" />
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setMultiSelect((v) => !v)}
@@ -268,8 +297,8 @@ export function Ma2LayoutViewPage({
         </div>
       ) : null}
 
-      {/* Interactive 2D Stage Map (horizontally pannable on narrow HP so fixture nodes never overlap) */}
-      <div className="relative min-h-[340px] md:min-h-0 flex-1 overflow-x-auto md:overflow-hidden rounded-lg border border-[#9A6414] bg-[#050507]">
+      {/* Interactive 2D Stage Map (zoomable & pannable so 54+ fixture names stay readable) */}
+      <div className="relative min-h-[380px] md:min-h-0 flex-1 overflow-auto rounded-lg border border-[#9A6414] bg-[#050507]">
       <div
         ref={canvasRef}
         onPointerDown={(e) => {
@@ -326,14 +355,18 @@ export function Ma2LayoutViewPage({
                   ? [...selectedFixtureIds, ...inside]
                   : inside;
               sendFixtureSelection(nextIds, "Box Select");
-            } else if (!multiSelect && !e.shiftKey) {
+            } else if (!multiSelect && !e.shiftKey && selectedFixtureIds.length > 0) {
               sendFixtureSelection([]);
             }
             marqueeStartRef.current = null;
             setMarquee(null);
           }
         }}
-        className="touch-none select-none relative h-full min-h-[338px] md:min-h-0 w-full min-w-[740px] md:min-w-0 bg-[#050507]"
+        style={{
+          width: `${Math.round(layoutZoom * 100)}%`,
+          height: `${Math.round(layoutZoom * 100)}%`,
+        }}
+        className="touch-none select-none relative min-h-[380px] min-w-[840px] md:min-w-0 md:min-h-[340px] bg-[#050507]"
       >
         {/* Stage Orientation Guides */}
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center text-[10px] tracking-[0.25em] text-neutral-500">
@@ -387,23 +420,23 @@ export function Ma2LayoutViewPage({
                 }
               }}
               style={{ left: `${fix.x}%`, top: `${fix.y}%` }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[48px] sm:min-w-[56px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 transition-transform ${
+              className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[72px] sm:min-w-[84px] max-w-[118px] min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg border px-2 py-1 transition-transform ${
                 isSelected
                   ? "z-20 scale-105 border-[#fde047] bg-[#facc15]/25 text-[#fde047] shadow-[0_0_14px_rgba(250,204,21,0.5)]"
-                  : "z-10 border-[#9A6414]/85 bg-black/90 text-neutral-100 hover:border-amber-400"
+                  : "z-10 border-[#9A6414]/85 bg-[#0c0c10]/95 text-neutral-100 hover:border-amber-400"
               } ${editRigMode ? "cursor-move border-cyan-400/80" : "cursor-pointer"}`}
             >
-              <span
-                className={`h-2.5 w-2.5 rounded-full border ${
-                  isSelected
-                    ? "border-white bg-[#facc15]"
-                    : "border-amber-400/80 bg-amber-500/40"
-                }`}
-              />
-              <span className="font-mono text-xs font-bold leading-none">
-                {fix.id}
+              <span className="flex items-center gap-1 font-mono text-[9px] sm:text-[10px] leading-none text-neutral-400">
+                <span
+                  className={`h-2 w-2 rounded-full border ${
+                    isSelected
+                      ? "border-white bg-[#facc15]"
+                      : "border-amber-400/80 bg-amber-500/40"
+                  }`}
+                />
+                {fix.kind === "channel" ? `Ch ${fix.id}` : `#${fix.id}`}
               </span>
-              <span className="max-w-[74px] truncate text-[9px] leading-none text-neutral-300">
+              <span className="w-full text-center text-xs sm:text-sm font-bold leading-tight line-clamp-2 break-words">
                 {fix.name}
               </span>
             </button>

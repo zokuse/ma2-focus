@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildMa2FixtureSelectionCommand,
   createDefaultShowfileData,
   parseMa2ListLines,
   parseMa2XmlExport,
@@ -76,5 +77,43 @@ test("showfile-store", async (t) => {
     assert.ok(parsed.fixtures[0].y < parsed.fixtures[1].y);
     assert.deepEqual(parsed.presets, [{ id: 1, name: "Center X" }]);
     assert.deepEqual(parsed.groups, [{ id: 1, name: "Front Spots" }]);
+  });
+
+  await t.test("builds grandMA2 Fixture/Channel selection commands without semicolons", () => {
+    const fixtures = [
+      { id: 101, kind: "fixture" },
+      { id: 102, kind: "fixture" },
+      { id: 103, kind: "fixture" },
+      { id: 105, kind: "fixture" },
+      { id: 5, kind: "channel" },
+    ];
+    assert.equal(buildMa2FixtureSelectionCommand(fixtures, []), "ClearSelection");
+    assert.equal(buildMa2FixtureSelectionCommand(fixtures, [101]), "Fixture 101");
+    assert.equal(
+      buildMa2FixtureSelectionCommand(fixtures, [101, 102, 103, 105]),
+      "Fixture 101 Thru 103 + 105",
+    );
+    assert.equal(buildMa2FixtureSelectionCommand(fixtures, [5]), "Channel 5");
+    assert.ok(
+      !buildMa2FixtureSelectionCommand(fixtures, [101, 102]).includes(";"),
+    );
+
+    const channelXml = `
+      <MA>
+        <Layer name="Conv">
+          <Fixture channel_id="5" name="Front Wash 5" />
+        </Layer>
+        <LayoutData index="0" name="Stage">
+          <SubFixtures>
+            <LayoutSubFix center_x="0" center_y="0">
+              <Subfixture cha_id="5" />
+            </LayoutSubFix>
+          </SubFixtures>
+        </LayoutData>
+      </MA>
+    `;
+    const parsedCha = parseMa2XmlExport(channelXml);
+    assert.equal(parsedCha.fixtures[0].kind, "channel");
+    assert.equal(parsedCha.fixtures[0].name, "Front Wash 5");
   });
 });

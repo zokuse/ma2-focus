@@ -1,11 +1,74 @@
 export interface RigFixture {
   id: number;
+  kind?: "fixture" | "channel";
   name: string;
   layer?: string;
   fixtureType?: string;
   x: number; // 0..100 percentage of stage width
   y: number; // 0..100 percentage of stage height
   color?: string;
+}
+
+export function formatMa2IdRange(ids: number[]): string {
+  const unique = Array.from(new Set(ids))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .sort((a, b) => a - b);
+  if (unique.length === 0) return "";
+  const ranges: string[] = [];
+  let start = unique[0];
+  let prev = unique[0];
+  for (let i = 1; i < unique.length; i++) {
+    if (unique[i] === prev + 1) {
+      prev = unique[i];
+    } else {
+      ranges.push(start === prev ? `${start}` : `${start} Thru ${prev}`);
+      start = unique[i];
+      prev = unique[i];
+    }
+  }
+  ranges.push(start === prev ? `${start}` : `${start} Thru ${prev}`);
+  return ranges.join(" + ");
+}
+
+/**
+ * Build a single-line grandMA2 Telnet selection command without semicolons
+ * (in grandMA2 CLI, `Fixture X` automatically replaces the previous selection,
+ * and chaining commands with `;` causes syntax errors over Telnet).
+ */
+export function buildMa2FixtureSelectionCommand(
+  fixtures: Pick<RigFixture, "id" | "kind">[],
+  selectedIds: number[],
+): string {
+  const unique = Array.from(new Set(selectedIds))
+    .filter((n) => Number.isFinite(n) && n > 0)
+    .sort((a, b) => a - b);
+  if (unique.length === 0) return "ClearSelection";
+
+  const kindById = new Map<number, "fixture" | "channel">();
+  for (const f of fixtures) {
+    if (!kindById.has(f.id)) {
+      kindById.set(f.id, f.kind ?? "fixture");
+    }
+  }
+
+  const fixtureIds: number[] = [];
+  const channelIds: number[] = [];
+  for (const id of unique) {
+    if (kindById.get(id) === "channel") {
+      channelIds.push(id);
+    } else {
+      fixtureIds.push(id);
+    }
+  }
+
+  const parts: string[] = [];
+  if (fixtureIds.length > 0) {
+    parts.push(`Fixture ${formatMa2IdRange(fixtureIds)}`);
+  }
+  if (channelIds.length > 0) {
+    parts.push(`Channel ${formatMa2IdRange(channelIds)}`);
+  }
+  return parts.join(" + ");
 }
 
 export interface ShowLayoutDef {
@@ -201,13 +264,14 @@ export function parseMa2XmlExport(xmlText: string): {
 } {
   const rawLayoutFixtures: Array<{
     id: number;
+    kind: "fixture" | "channel";
     name: string;
     x: number;
     y: number;
   }> = [];
   const patchNames = new Map<
     number,
-    { name: string; layer?: string; fixtureType?: string }
+    { name: string; kind: "fixture" | "channel"; layer?: string; fixtureType?: string }
   >();
   const presets: Array<{ id: number; name: string }> = [];
   const groups: Array<{ id: number; name: string }> = [];
@@ -230,11 +294,16 @@ export function parseMa2XmlExport(xmlText: string): {
     while ((fMatch = fixRegex.exec(layerBody)) !== null) {
       const attrs = fMatch[1];
       const inner = fMatch[2];
-      const fixId = Number(
+      const rawFixId = Number(
         getAttr(attrs, "fixture_id") ?? getAttr(attrs, "fix_id") ?? "0",
       );
+      const rawChaId = Number(
+        getAttr(attrs, "channel_id") ?? getAttr(attrs, "cha_id") ?? "0",
+      );
+      const fixId = rawFixId > 0 ? rawFixId : rawChaId;
+      const kind: "fixture" | "channel" = rawFixId > 0 ? "fixture" : "channel";
       if (fixId > 0) {
-        const name = getAttr(attrs, "name") ?? `Fix ${fixId}`;
+        const name = getAttr(attrs, "name") ?? `${kind === "channel" ? "Ch" : "Fix"} ${fixId}`;
         const typeMatch = inner.match(/<FixtureType\b([^>]*)>/i);
         let fixtureType = typeMatch
           ? getAttr(typeMatch[1], "name") ?? undefined
@@ -242,7 +311,7 @@ export function parseMa2XmlExport(xmlText: string): {
         if (fixtureType && /^\d+\s+(.*)/.test(fixtureType)) {
           fixtureType = fixtureType.match(/^\d+\s+(.*)/)?.[1];
         }
-        patchNames.set(fixId, { name, layer: layerName, fixtureType });
+        patchNames.set(fixId, { name, kind, layer: layerName, fixtureType });
       }
     }
   }
@@ -252,12 +321,17 @@ export function parseMa2XmlExport(xmlText: string): {
     const fixTagRegex = /<Fixture\b([^>]*)>/gi;
     while ((match = fixTagRegex.exec(xmlText)) !== null) {
       const attrs = match[1];
-      const fixId = Number(
+      const rawFixId = Number(
         getAttr(attrs, "fixture_id") ?? getAttr(attrs, "fix_id") ?? "0",
       );
+      const rawChaId = Number(
+        getAttr(attrs, "channel_id") ?? getAttr(attrs, "cha_id") ?? "0",
+      );
+      const fixId = rawFixId > 0 ? rawFixId : rawChaId;
+      const kind: "fixture" | "channel" = rawFixId > 0 ? "fixture" : "channel";
       if (fixId > 0) {
-        const name = getAttr(attrs, "name") ?? `Fix ${fixId}`;
-        patchNames.set(fixId, { name });
+        const name = getAttr(attrs, "name") ?? `${kind === "channel" ? "Ch" : "Fix"} ${fixId}`;
+        patchNames.set(fixId, { name, kind });
       }
     }
   }
@@ -277,20 +351,23 @@ export function parseMa2XmlExport(xmlText: string): {
       inner.match(/<Subfixture\b([^>]*)>/i) ??
       inner.match(/<SubFix\b([^>]*)>/i);
     const innerAttrs = subTag ? subTag[1] : outerAttrs;
-    const fixId = Number(
-      getAttr(innerAttrs, "fix_id") ??
-        getAttr(innerAttrs, "cha_id") ??
-        getAttr(outerAttrs, "fix_id") ??
-        "0",
+    const rawFixId = Number(
+      getAttr(innerAttrs, "fix_id") ?? getAttr(outerAttrs, "fix_id") ?? "0",
     );
+    const rawChaId = Number(
+      getAttr(innerAttrs, "cha_id") ?? getAttr(outerAttrs, "cha_id") ?? "0",
+    );
+    const fixId = rawFixId > 0 ? rawFixId : rawChaId;
+    const subKind: "fixture" | "channel" = rawFixId > 0 ? "fixture" : "channel";
     if (fixId > 0) {
       const patchMeta = patchNames.get(fixId);
+      const kind = patchMeta?.kind ?? subKind;
       const name =
         patchMeta?.name ??
         getAttr(innerAttrs, "name") ??
         getAttr(outerAttrs, "name") ??
-        `Fix ${fixId}`;
-      rawLayoutFixtures.push({ id: fixId, name, x: xRaw, y: yRaw });
+        `${kind === "channel" ? "Ch" : "Fix"} ${fixId}`;
+      rawLayoutFixtures.push({ id: fixId, kind, name, x: xRaw, y: yRaw });
     }
   }
 
@@ -304,6 +381,7 @@ export function parseMa2XmlExport(xmlText: string): {
       const row = Math.floor(idx / 8);
       rawLayoutFixtures.push({
         id: fixId,
+        kind: meta.kind,
         name: meta.name,
         x: col,
         y: -row,
@@ -339,6 +417,7 @@ export function parseMa2XmlExport(xmlText: string): {
           : 10 + ((maxY - f.y) / spanY) * 80;
       normalizedFixtures.push({
         id: f.id,
+        kind: patchMeta?.kind ?? f.kind,
         name: patchMeta?.name ?? f.name,
         layer: patchMeta?.layer,
         fixtureType: patchMeta?.fixtureType,
