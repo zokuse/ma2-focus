@@ -38,6 +38,12 @@ export interface ControlInteractionEvent {
   telnetCommand?: string;
 }
 
+export interface ControlTxIndicator {
+  nodeId: string;
+  status: "SENDING" | "EXECUTED" | "BLOCKED" | "ERROR" | "UNMAPPED";
+  seq: number;
+}
+
 interface TouchOscSurfaceProps {
   root: ToscNode;
   canvasWidth: number;
@@ -47,6 +53,7 @@ interface TouchOscSurfaceProps {
   showBounds?: boolean;
   hapticsEnabled?: boolean;
   locked?: boolean;
+  txIndicator?: ControlTxIndicator | null;
   onScaleChange?: (scale: number) => void;
   onControlInteract?: (event: ControlInteractionEvent) => void;
 }
@@ -101,6 +108,7 @@ export function TouchOscSurface({
   showBounds = false,
   hapticsEnabled = true,
   locked = false,
+  txIndicator = null,
   onScaleChange,
   onControlInteract,
 }: TouchOscSurfaceProps) {
@@ -329,6 +337,7 @@ export function TouchOscSurface({
             parentButtonActive={false}
             showBounds={showBounds}
             locked={locked}
+            txIndicator={txIndicator}
             onButtonPress={(node) => {
               const cur = state.values[node.id] ?? 0;
               const transition = resolveButtonPress(
@@ -412,6 +421,7 @@ interface RenderToscNodeProps {
   parentButtonActive: boolean;
   showBounds: boolean;
   locked: boolean;
+  txIndicator: ControlTxIndicator | null;
   onButtonPress: (node: ToscNode) => void;
   onButtonRelease: (node: ToscNode) => void;
   onFaderChange: (node: ToscNode, val: number, flush?: boolean) => void;
@@ -427,6 +437,7 @@ function RenderToscNode({
   parentButtonActive,
   showBounds,
   locked,
+  txIndicator,
   onButtonPress,
   onButtonRelease,
   onFaderChange,
@@ -482,6 +493,7 @@ function RenderToscNode({
             parentButtonActive={childBtnActive}
             showBounds={showBounds}
             locked={locked}
+            txIndicator={txIndicator}
             onButtonPress={onButtonPress}
             onButtonRelease={onButtonRelease}
             onFaderChange={onFaderChange}
@@ -611,6 +623,9 @@ function RenderToscNode({
             }}
           />
         )}
+        {txIndicator?.nodeId === node.id && (
+          <ControlTxBadge status={txIndicator.status} />
+        )}
         {showBounds && (
           <BoundsTag x={frame.x} y={frame.y} w={frame.w} h={frame.h} />
         )}
@@ -626,6 +641,7 @@ function RenderToscNode({
         baseStyle={baseStyle}
         showBounds={showBounds}
         locked={locked}
+        txStatus={txIndicator?.nodeId === node.id ? txIndicator.status : null}
         onChange={(val, flush) => onFaderChange(node, val, flush)}
       />
     );
@@ -639,12 +655,50 @@ function RenderToscNode({
         baseStyle={baseStyle}
         showBounds={showBounds}
         locked={locked}
+        txStatus={txIndicator?.nodeId === node.id ? txIndicator.status : null}
         onDelta={(delta, flush) => onEncoderDelta(node, delta, flush)}
       />
     );
   }
 
   return null;
+}
+
+function ControlTxBadge({
+  status,
+}: {
+  status: ControlTxIndicator["status"];
+}) {
+  const color =
+    status === "EXECUTED"
+      ? "#34d399"
+      : status === "SENDING"
+        ? "#fbbf24"
+        : status === "BLOCKED" || status === "ERROR"
+          ? "#f87171"
+          : "#a3a3a3";
+  const label =
+    status === "EXECUTED"
+      ? "TX"
+      : status === "SENDING"
+        ? "…"
+        : status === "BLOCKED" || status === "ERROR"
+          ? "!"
+          : "UI";
+
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded bg-black/85 px-1.5 py-0.5 font-mono text-[13px] font-bold leading-none"
+      style={{ color, border: `1px solid ${color}` }}
+    >
+      <span
+        className="inline-block size-2 rounded-full"
+        style={{ backgroundColor: color }}
+      />
+      {label}
+    </span>
+  );
 }
 
 function BoundsTag({
@@ -674,6 +728,7 @@ function TouchOscFader({
   baseStyle,
   showBounds,
   locked,
+  txStatus,
   onChange,
 }: {
   node: ToscNode;
@@ -681,6 +736,7 @@ function TouchOscFader({
   baseStyle: React.CSSProperties;
   showBounds: boolean;
   locked: boolean;
+  txStatus: ControlTxIndicator["status"] | null;
   onChange: (val: number, flush?: boolean) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -943,6 +999,7 @@ function TouchOscFader({
         </span>
       )}
 
+      {txStatus && <ControlTxBadge status={txStatus} />}
       {showBounds && (
         <BoundsTag x={frame.x} y={frame.y} w={frame.w} h={frame.h} />
       )}
@@ -956,6 +1013,7 @@ function TouchOscEncoder({
   baseStyle,
   showBounds,
   locked,
+  txStatus,
   onDelta,
 }: {
   node: ToscNode;
@@ -963,6 +1021,7 @@ function TouchOscEncoder({
   baseStyle: React.CSSProperties;
   showBounds: boolean;
   locked: boolean;
+  txStatus: ControlTxIndicator["status"] | null;
   onDelta: (delta: number, flush?: boolean) => void;
 }) {
   const dialRef = useRef<HTMLDivElement | null>(null);
@@ -1123,6 +1182,7 @@ function TouchOscEncoder({
         />
       </div>
 
+      {txStatus && <ControlTxBadge status={txStatus} />}
       {showBounds && (
         <BoundsTag x={frame.x} y={frame.y} w={frame.w} h={frame.h} />
       )}

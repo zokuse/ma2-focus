@@ -1,6 +1,12 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Terminal, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Send,
+  Terminal,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export interface ExecutionLogEntry {
@@ -18,6 +24,8 @@ export interface ExecutionLogEntry {
 interface ExecutionLogPanelProps {
   lastEntry: ExecutionLogEntry | null;
   history: ExecutionLogEntry[];
+  isSending: boolean;
+  sentCount: number;
   simulateError: boolean;
   onToggleSimulateError: () => void;
   onClearHistory: () => void;
@@ -31,9 +39,18 @@ const STATUS_BADGE = {
   UNMAPPED: "border-neutral-700 bg-neutral-800 text-neutral-300",
 } as const;
 
+const STATUS_LABEL = {
+  EXECUTED: "TERKIRIM",
+  BLOCKED: "DITAHAN",
+  ERROR: "ERROR MA2",
+  UNMAPPED: "LOKAL UI",
+} as const;
+
 export function ExecutionLogPanel({
   lastEntry,
   history,
+  isSending,
+  sentCount,
   simulateError,
   onToggleSimulateError,
   onClearHistory,
@@ -44,7 +61,22 @@ export function ExecutionLogPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-neutral-300">
           <Terminal className="size-4 shrink-0 text-amber-400" aria-hidden="true" />
-          <span className="font-medium">Eksekusi Telnet:</span>
+          <span className="font-medium">Indikator Perintah:</span>
+
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+              isSending
+                ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+            }`}
+          >
+            <Send
+              className={`size-3 ${isSending ? "animate-pulse" : ""}`}
+              aria-hidden="true"
+            />
+            {isSending ? "Mengirim…" : `Terkirim: ${sentCount}`}
+          </span>
+
           {lastEntry ? (
             <>
               <span
@@ -56,7 +88,7 @@ export function ExecutionLogPanel({
                   lastEntry.status === "ERROR" ? (
                   <AlertCircle className="size-3" aria-hidden="true" />
                 ) : null}
-                {lastEntry.status} · {lastEntry.latencyMs}ms
+                {STATUS_LABEL[lastEntry.status]} · {lastEntry.latencyMs}ms
               </span>
               <code
                 className={`truncate rounded bg-black/50 px-2 py-0.5 font-mono ${
@@ -71,8 +103,8 @@ export function ExecutionLogPanel({
             </>
           ) : (
             <span className="text-neutral-400">
-              Tekan tombol, geser fader, atau putar Dim Wheel untuk menguji
-              pengiriman perintah Telnet mock.
+              Tekan tombol, geser fader, atau putar Dim Wheel untuk melihat
+              indikator perintah terkirim.
             </span>
           )}
         </div>

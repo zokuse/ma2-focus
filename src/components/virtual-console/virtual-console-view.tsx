@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -34,6 +34,7 @@ import { dispatchMockTelnetCommand } from "@/lib/mock-telnet-dispatcher";
 import {
   TouchOscSurface,
   type ControlInteractionEvent,
+  type ControlTxIndicator,
 } from "@/components/virtual-console/touch-osc-surface";
 
 export function VirtualConsoleView() {
@@ -55,8 +56,19 @@ export function VirtualConsoleView() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastEvent, setLastEvent] = useState<ExecutionLogEntry | null>(null);
   const [history, setHistory] = useState<ExecutionLogEntry[]>([]);
+  const [txIndicator, setTxIndicator] = useState<ControlTxIndicator | null>(null);
+  const [sentCount, setSentCount] = useState(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
+  const txClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (txClearTimerRef.current) {
+        clearTimeout(txClearTimerRef.current);
+      }
+    };
+  }, []);
 
   const activeLayout =
     MOCK_CONSOLE_LAYOUTS.find((l) => l.id === selectedLayoutId) ??
@@ -84,6 +96,18 @@ export function VirtualConsoleView() {
 
   const handleControlInteract = useCallback(
     async (ev: ControlInteractionEvent) => {
+      seqRef.current += 1;
+      const curSeq = seqRef.current;
+      if (txClearTimerRef.current) {
+        clearTimeout(txClearTimerRef.current);
+        txClearTimerRef.current = null;
+      }
+      setTxIndicator({
+        nodeId: ev.nodeId,
+        status: "SENDING",
+        seq: curSeq,
+      });
+
       const res = await dispatchMockTelnetCommand({
         connectionState,
         profile: activeProfile,
@@ -93,9 +117,22 @@ export function VirtualConsoleView() {
         rawValue: ev.value,
         simulateConsoleError: simulateError,
       });
-      seqRef.current += 1;
+
+      if (res.status === "EXECUTED") {
+        setSentCount((c) => c + 1);
+      }
+
+      setTxIndicator({
+        nodeId: ev.nodeId,
+        status: res.status,
+        seq: curSeq,
+      });
+      txClearTimerRef.current = setTimeout(() => {
+        setTxIndicator((prev) => (prev?.seq === curSeq ? null : prev));
+      }, 900);
+
       const item: ExecutionLogEntry = {
-        id: seqRef.current,
+        id: curSeq,
         time: new Date().toLocaleTimeString("id-ID", { hour12: false }),
         controlName: ev.controlName,
         command: res.command,
@@ -288,6 +325,7 @@ export function VirtualConsoleView() {
         showBounds={showBounds}
         hapticsEnabled={hapticsEnabled}
         locked={locked}
+        txIndicator={txIndicator}
         onScaleChange={handleScaleChange}
         onControlInteract={handleControlInteract}
       />
@@ -295,6 +333,8 @@ export function VirtualConsoleView() {
       <ExecutionLogPanel
         lastEntry={lastEvent}
         history={history}
+        isSending={txIndicator?.status === "SENDING"}
+        sentCount={sentCount}
         simulateError={simulateError}
         onToggleSimulateError={() => setSimulateError((v) => !v)}
         onClearHistory={() => {
