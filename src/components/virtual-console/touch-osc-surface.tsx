@@ -22,6 +22,11 @@ import {
   pointerAngleFromCenter,
 } from "@/lib/fader-rotary-math";
 import { computePageVisibilityOverrides } from "@/lib/layout-pages";
+import {
+  isMatchingPointer,
+  MultiNodeCoalescer,
+  shouldAcceptPointerDown,
+} from "@/lib/pointer-input";
 import type { ToscLocalBinding, ToscNode } from "@/types/virtual-console";
 
 export interface ControlInteractionEvent {
@@ -103,9 +108,9 @@ export function TouchOscSurface({
   const flashTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {},
   );
-  const throttleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingDispatchRef = useRef<ControlInteractionEvent | null>(null);
-  const lastDispatchAtRef = useRef(0);
+  const coalescerRef = useRef<MultiNodeCoalescer<ControlInteractionEvent> | null>(
+    null,
+  );
   const [viewport, setViewport] = useState({ width: 1024, height: 640 });
   const [state, setState] = useState<NodeStateMap>(() =>
     buildInitialState(root),
@@ -117,50 +122,24 @@ export function TouchOscSurface({
 
   useEffect(() => {
     const timers = flashTimersRef.current;
+    const coalescer = new MultiNodeCoalescer<ControlInteractionEvent>(35);
+    coalescerRef.current = coalescer;
     return () => {
       for (const timer of Object.values(timers)) {
         clearTimeout(timer);
       }
-      if (throttleTimerRef.current) {
-        clearTimeout(throttleTimerRef.current);
-      }
+      coalescer.clearAll();
+      coalescerRef.current = null;
     };
   }, []);
 
   const dispatchCoalesced = (ev: ControlInteractionEvent, flush = false) => {
     if (!onControlInteract) return;
-    if (flush) {
-      if (throttleTimerRef.current) {
-        clearTimeout(throttleTimerRef.current);
-        throttleTimerRef.current = null;
-      }
-      pendingDispatchRef.current = null;
-      lastDispatchAtRef.current = performance.now();
+    if (!coalescerRef.current) {
       onControlInteract(ev);
       return;
     }
-
-    const now = performance.now();
-    const elapsed = now - lastDispatchAtRef.current;
-    if (elapsed >= 35) {
-      lastDispatchAtRef.current = now;
-      pendingDispatchRef.current = null;
-      onControlInteract(ev);
-      return;
-    }
-
-    pendingDispatchRef.current = ev;
-    if (!throttleTimerRef.current) {
-      throttleTimerRef.current = setTimeout(() => {
-        throttleTimerRef.current = null;
-        if (pendingDispatchRef.current) {
-          const latest = pendingDispatchRef.current;
-          pendingDispatchRef.current = null;
-          lastDispatchAtRef.current = performance.now();
-          onControlInteract(latest);
-        }
-      }, 35 - elapsed);
-    }
+    coalescerRef.current.dispatch(ev.nodeId, ev, onControlInteract, flush);
   };
 
   const pageVisibilityOverrides = useMemo(() => {
@@ -317,8 +296,13 @@ export function TouchOscSurface({
   return (
     <div
       ref={containerRef}
+      onContextMenu={(e) => e.preventDefault()}
       className="relative flex w-full justify-center overflow-hidden rounded-xl border border-neutral-800 bg-[#0b0d10] shadow-2xl select-none"
-      style={{ height: `${metrics.scaledHeight}px` }}
+      style={{
+        height: `${metrics.scaledHeight}px`,
+        WebkitTouchCallout: "none",
+        WebkitUserSelect: "none",
+      }}
       aria-label="TouchOSC virtual console surface"
     >
       <div
@@ -579,6 +563,7 @@ function RenderToscNode({
         aria-pressed={isActive}
         disabled={locked}
         onPointerDown={(e) => {
+          if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
           onButtonPress(node);
@@ -701,6 +686,7 @@ function TouchOscFader({
   const trackRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
+    pointerId: number | null;
     startX: number;
     startY: number;
     startVal: number;
@@ -708,6 +694,7 @@ function TouchOscFader({
     trackLength: number;
   }>({
     active: false,
+    pointerId: null,
     startX: 0,
     startY: 0,
     startVal: 0,
@@ -777,7 +764,7 @@ function TouchOscFader({
       aria-valuemax={100}
       aria-valuenow={pct}
       onPointerDown={(e) => {
-        if (locked) return;
+        if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
         e.preventDefault();
         const el = trackRef.current;
         const rect = el?.getBoundingClientRect();
@@ -786,6 +773,7 @@ function TouchOscFader({
           : 100;
         dragStateRef.current = {
           active: true,
+          pointerId: e.pointerId,
           startX: e.clientX,
           startY: e.clientY,
           startVal: value,
@@ -801,7 +789,13 @@ function TouchOscFader({
         }
       }}
       onPointerMove={(e) => {
-        if (!dragStateRef.current.active || locked) return;
+        if (
+          !dragStateRef.current.active ||
+          !isMatchingPointer(dragStateRef.current.pointerId, e.pointerId) ||
+          locked
+        ) {
+          return;
+        }
         pendingPointerRef.current = {
           clientX: e.clientX,
           clientY: e.clientY,
@@ -823,8 +817,14 @@ function TouchOscFader({
         }
       }}
       onPointerUp={(e) => {
-        if (!dragStateRef.current.active) return;
+        if (
+          !dragStateRef.current.active ||
+          !isMatchingPointer(dragStateRef.current.pointerId, e.pointerId)
+        ) {
+          return;
+        }
         dragStateRef.current.active = false;
+        dragStateRef.current.pointerId = null;
         setIsDragging(false);
         if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current);
@@ -840,8 +840,12 @@ function TouchOscFader({
         );
         onChange(finalVal, true);
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
+        if (!isMatchingPointer(dragStateRef.current.pointerId, e.pointerId)) {
+          return;
+        }
         dragStateRef.current.active = false;
+        dragStateRef.current.pointerId = null;
         setIsDragging(false);
         if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current);
@@ -964,12 +968,14 @@ function TouchOscEncoder({
   const dialRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     active: boolean;
+    pointerId: number | null;
     lastAngle: number;
     lastY: number;
     useCircular: boolean;
     lastStepDelta: number;
   }>({
     active: false,
+    pointerId: null,
     lastAngle: 0,
     lastY: 0,
     useCircular: true,
@@ -990,7 +996,7 @@ function TouchOscEncoder({
       aria-valuemax={100}
       aria-valuenow={pct}
       onPointerDown={(e) => {
-        if (locked) return;
+        if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
         e.preventDefault();
         const rect = dialRef.current?.getBoundingClientRect();
         const cx = rect ? rect.left + rect.width / 2 : e.clientX;
@@ -998,6 +1004,7 @@ function TouchOscEncoder({
         const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
         dragRef.current = {
           active: true,
+          pointerId: e.pointerId,
           lastAngle: pointerAngleFromCenter(e.clientX, e.clientY, cx, cy),
           lastY: e.clientY,
           useCircular: dist > 14,
@@ -1007,7 +1014,13 @@ function TouchOscEncoder({
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (!dragRef.current.active || locked) return;
+        if (
+          !dragRef.current.active ||
+          !isMatchingPointer(dragRef.current.pointerId, e.pointerId) ||
+          locked
+        ) {
+          return;
+        }
         if (dragRef.current.useCircular && dialRef.current) {
           const rect = dialRef.current.getBoundingClientRect();
           const cx = rect.left + rect.width / 2;
@@ -1034,8 +1047,14 @@ function TouchOscEncoder({
         }
       }}
       onPointerUp={(e) => {
-        if (!dragRef.current.active) return;
+        if (
+          !dragRef.current.active ||
+          !isMatchingPointer(dragRef.current.pointerId, e.pointerId)
+        ) {
+          return;
+        }
         dragRef.current.active = false;
+        dragRef.current.pointerId = null;
         setIsDragging(false);
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
@@ -1044,8 +1063,10 @@ function TouchOscEncoder({
           onDelta(dragRef.current.lastStepDelta, true);
         }
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
+        if (!isMatchingPointer(dragRef.current.pointerId, e.pointerId)) return;
         dragRef.current.active = false;
+        dragRef.current.pointerId = null;
         setIsDragging(false);
       }}
       onWheel={(e) => {
