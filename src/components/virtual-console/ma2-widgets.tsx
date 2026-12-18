@@ -663,7 +663,7 @@ export function Ma2Sidebar({
       aria-label="Navigasi halaman TouchOSC"
       className="flex h-full w-[clamp(62px,7.5vw,92px)] shrink-0 flex-col justify-between gap-1.5"
     >
-      {/* Top-right widget: Dynamic/Fixed toggle OR Battery + Clock (click returns to Main) */}
+      {/* Top-right widget: Dynamic/Fixed toggle OR Clock (click returns to Main) */}
       {showDynamicToggle ? (
         <Ma2KeyButton
           label={execTheme === "fixed" ? "Fixed" : "Dynamic"}
@@ -685,10 +685,7 @@ export function Ma2Sidebar({
               : "border-[#9A6414] bg-[#141106] hover:bg-[#221c09]"
           }`}
         >
-          <span className="rounded bg-[#22c55e] px-1.5 py-[1px] text-[9px] font-bold text-black">
-            100%
-          </span>
-          <span className="font-mono text-[clamp(12px,1.4vw,18px)] leading-tight text-[#f59e0b]">
+          <span className="font-mono text-[clamp(14px,1.6vw,21px)] leading-tight text-[#f59e0b]">
             {clock}
           </span>
         </button>
