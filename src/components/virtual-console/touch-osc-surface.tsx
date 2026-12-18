@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type {
-  ToscColor,
-  ToscLocalBinding,
-  ToscNode,
-} from "@/types/virtual-console";
+import {
+  computeControlBoxStyle,
+  computeSurfaceScale,
+  toRgbaCss,
+  type SurfaceFitMode,
+} from "@/lib/console-geometry";
+import type { ToscLocalBinding, ToscNode } from "@/types/virtual-console";
 
 export interface ControlInteractionEvent {
   nodeId: string;
@@ -20,7 +22,10 @@ interface TouchOscSurfaceProps {
   root: ToscNode;
   canvasWidth: number;
   canvasHeight: number;
+  fitMode?: SurfaceFitMode;
+  showBounds?: boolean;
   locked?: boolean;
+  onScaleChange?: (scale: number) => void;
   onControlInteract?: (event: ControlInteractionEvent) => void;
 }
 
@@ -28,14 +33,6 @@ interface NodeStateMap {
   values: Record<string, number>;
   visibility: Record<string, boolean>;
   textOverrides: Record<string, string>;
-}
-
-function toRgba(c: ToscColor, alphaMultiplier = 1): string {
-  const r = Math.round(Math.max(0, Math.min(1, c.r)) * 255);
-  const g = Math.round(Math.max(0, Math.min(1, c.g)) * 255);
-  const b = Math.round(Math.max(0, Math.min(1, c.b)) * 255);
-  const a = Math.max(0, Math.min(1, c.a * alphaMultiplier));
-  return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
 function collectInitialState(node: ToscNode, acc: NodeStateMap) {
@@ -77,11 +74,14 @@ export function TouchOscSurface({
   root,
   canvasWidth,
   canvasHeight,
+  fitMode = "fit",
+  showBounds = false,
   locked = false,
+  onScaleChange,
   onControlInteract,
 }: TouchOscSurfaceProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(0.4);
+  const [viewport, setViewport] = useState({ width: 1024, height: 640 });
   const [state, setState] = useState<NodeStateMap>(() =>
     buildInitialState(root),
   );
@@ -93,17 +93,39 @@ export function TouchOscSurface({
     const el = containerRef.current;
     if (!el) return;
 
-    const updateScale = () => {
+    const updateBounds = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0) return;
-      setScale(rect.width / canvasWidth);
+      // Reserve vertical room for header/footer chrome in fit mode
+      const availH = Math.max(320, window.innerHeight - 220);
+      setViewport({ width: rect.width, height: availH });
     };
 
-    updateScale();
-    const observer = new ResizeObserver(updateScale);
+    updateBounds();
+    const observer = new ResizeObserver(updateBounds);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [canvasWidth]);
+    window.addEventListener("resize", updateBounds);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateBounds);
+    };
+  }, []);
+
+  const metrics = useMemo(
+    () =>
+      computeSurfaceScale(
+        viewport.width,
+        viewport.height,
+        canvasWidth,
+        canvasHeight,
+        fitMode,
+      ),
+    [viewport.width, viewport.height, canvasWidth, canvasHeight, fitMode],
+  );
+
+  useEffect(() => {
+    onScaleChange?.(metrics.scale);
+  }, [metrics.scale, onScaleChange]);
 
   const applyLocalBindings = (
     bindings: ToscLocalBinding[] | undefined,
@@ -119,7 +141,6 @@ export function TouchOscSurface({
         if (b.dstType === "PROPERTY" && b.dstVar === "visible") {
           nextVisibility[b.dstId] = nextVal > 0.5;
         } else if (b.dstType === "VALUE" && b.dstVar === "x") {
-          // Blackout toggle: x=1 sets Grand Master to 0, x=0 restores 1
           const mapped = b.dstId === "fader-grand-master" ? 1 - nextVal : nextVal;
           nextValues[b.dstId] = mapped;
           if (b.dstId === "fader-grand-master") {
@@ -194,100 +215,105 @@ export function TouchOscSurface({
     });
   };
 
-  const scaledHeight = useMemo(
-    () => Math.max(200, Math.round(canvasHeight * scale)),
-    [canvasHeight, scale],
-  );
-
   return (
     <div
       ref={containerRef}
-      className="relative w-full overflow-hidden rounded-xl border border-neutral-800 bg-[#0b0d10] shadow-2xl select-none"
-      style={{ height: `${scaledHeight}px` }}
+      className="relative flex w-full justify-center overflow-hidden rounded-xl border border-neutral-800 bg-[#0b0d10] shadow-2xl select-none"
+      style={{ height: `${metrics.scaledHeight}px` }}
       aria-label="TouchOSC virtual console surface"
     >
       <div
-        className="origin-top-left"
+        className="relative shrink-0 overflow-hidden"
         style={{
-          width: `${canvasWidth}px`,
-          height: `${canvasHeight}px`,
-          transform: `scale(${scale})`,
+          width: `${metrics.scaledWidth}px`,
+          height: `${metrics.scaledHeight}px`,
         }}
       >
-        <RenderToscNode
-          node={root}
-          state={state}
-          activePressIds={activePressIds}
-          locked={locked}
-          onButtonPress={(node) => {
-            if (locked) return;
-            const isToggle =
-              node.properties.buttonType === 1 ||
-              node.properties.buttonType === 2;
-            if (isToggle) {
-              const cur = state.values[node.id] ?? 0;
-              const nextVal = cur > 0.5 ? 0 : 1;
+        <div
+          className="origin-top-left"
+          style={{
+            width: `${canvasWidth}px`,
+            height: `${canvasHeight}px`,
+            transform: `scale(${metrics.scale})`,
+          }}
+        >
+          <RenderToscNode
+            node={root}
+            state={state}
+            activePressIds={activePressIds}
+            showBounds={showBounds}
+            locked={locked}
+            onButtonPress={(node) => {
+              if (locked) return;
+              const isToggle =
+                node.properties.buttonType === 1 ||
+                node.properties.buttonType === 2;
+              if (isToggle) {
+                const cur = state.values[node.id] ?? 0;
+                const nextVal = cur > 0.5 ? 0 : 1;
+                setState((prev) => ({
+                  ...prev,
+                  values: { ...prev.values, [node.id]: nextVal },
+                }));
+                applyLocalBindings(node.localBindings, nextVal);
+                onControlInteract?.({
+                  nodeId: node.id,
+                  controlName: node.properties.name,
+                  controlType: node.type,
+                  action: nextVal > 0.5 ? "toggle-on" : "toggle-off",
+                  value: nextVal,
+                  telnetCommand:
+                    nextVal > 0.5
+                      ? node.telnetPreview?.press
+                      : (node.telnetPreview?.release ??
+                        node.telnetPreview?.press),
+                });
+              } else {
+                setActivePressIds((p) => ({ ...p, [node.id]: true }));
+                setState((prev) => ({
+                  ...prev,
+                  values: { ...prev.values, [node.id]: 1 },
+                }));
+                onControlInteract?.({
+                  nodeId: node.id,
+                  controlName: node.properties.name,
+                  controlType: node.type,
+                  action: "press",
+                  value: 1,
+                  telnetCommand: node.telnetPreview?.press,
+                });
+              }
+            }}
+            onButtonRelease={(node) => {
+              const isToggle =
+                node.properties.buttonType === 1 ||
+                node.properties.buttonType === 2;
+              if (isToggle) return;
+              if (!activePressIds[node.id]) return;
+              setActivePressIds((p) => ({ ...p, [node.id]: false }));
               setState((prev) => ({
                 ...prev,
-                values: { ...prev.values, [node.id]: nextVal },
+                values: { ...prev.values, [node.id]: 0 },
               }));
-              applyLocalBindings(node.localBindings, nextVal);
-              onControlInteract?.({
-                nodeId: node.id,
-                controlName: node.properties.name,
-                controlType: node.type,
-                action: nextVal > 0.5 ? "toggle-on" : "toggle-off",
-                value: nextVal,
-                telnetCommand:
-                  nextVal > 0.5
-                    ? node.telnetPreview?.press
-                    : (node.telnetPreview?.release ?? node.telnetPreview?.press),
-              });
-            } else {
-              setActivePressIds((p) => ({ ...p, [node.id]: true }));
-              setState((prev) => ({
-                ...prev,
-                values: { ...prev.values, [node.id]: 1 },
-              }));
-              onControlInteract?.({
-                nodeId: node.id,
-                controlName: node.properties.name,
-                controlType: node.type,
-                action: "press",
-                value: 1,
-                telnetCommand: node.telnetPreview?.press,
-              });
-            }
-          }}
-          onButtonRelease={(node) => {
-            const isToggle =
-              node.properties.buttonType === 1 ||
-              node.properties.buttonType === 2;
-            if (isToggle) return;
-            if (!activePressIds[node.id]) return;
-            setActivePressIds((p) => ({ ...p, [node.id]: false }));
-            setState((prev) => ({
-              ...prev,
-              values: { ...prev.values, [node.id]: 0 },
-            }));
-            if (node.telnetPreview?.release) {
-              onControlInteract?.({
-                nodeId: node.id,
-                controlName: node.properties.name,
-                controlType: node.type,
-                action: "release",
-                value: 0,
-                telnetCommand: node.telnetPreview.release,
-              });
-            }
-          }}
-          onFaderChange={(node, val) => {
-            if (!locked) handleFaderChange(node, val);
-          }}
-          onEncoderDelta={(node, delta) => {
-            if (!locked) handleEncoderDelta(node, delta);
-          }}
-        />
+              if (node.telnetPreview?.release) {
+                onControlInteract?.({
+                  nodeId: node.id,
+                  controlName: node.properties.name,
+                  controlType: node.type,
+                  action: "release",
+                  value: 0,
+                  telnetCommand: node.telnetPreview.release,
+                });
+              }
+            }}
+            onFaderChange={(node, val) => {
+              if (!locked) handleFaderChange(node, val);
+            }}
+            onEncoderDelta={(node, delta) => {
+              if (!locked) handleEncoderDelta(node, delta);
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -297,6 +323,7 @@ interface RenderToscNodeProps {
   node: ToscNode;
   state: NodeStateMap;
   activePressIds: Record<string, boolean>;
+  showBounds: boolean;
   locked: boolean;
   onButtonPress: (node: ToscNode) => void;
   onButtonRelease: (node: ToscNode) => void;
@@ -308,6 +335,7 @@ function RenderToscNode({
   node,
   state,
   activePressIds,
+  showBounds,
   locked,
   onButtonPress,
   onButtonRelease,
@@ -317,20 +345,19 @@ function RenderToscNode({
   const isVisible = state.visibility[node.id] ?? true;
   if (!isVisible) return null;
 
-  const { frame, color, cornerRadius = 0, shape = 1 } = node.properties;
-  const radiusCss = shape === 2 ? "9999px" : `${cornerRadius}px`;
+  const {
+    frame,
+    color,
+    cornerRadius = 0,
+    shape = 1,
+    outlineStyle = 0,
+  } = node.properties;
+  const borderStyle = outlineStyle === 1 ? "dashed" : "solid";
   const borderCss = node.properties.outline
-    ? `2px solid ${toRgba(color, 0.85)}`
+    ? `2px ${borderStyle} ${toRgbaCss(color, 0.85)}`
     : "none";
 
-  const baseStyle: React.CSSProperties = {
-    position: "absolute",
-    left: `${frame.x}px`,
-    top: `${frame.y}px`,
-    width: `${frame.w}px`,
-    height: `${frame.h}px`,
-    borderRadius: radiusCss,
-  };
+  const baseStyle = computeControlBoxStyle(frame, cornerRadius, shape);
 
   if (node.type === "GROUP" || node.type === "GRID" || node.type === "BOX") {
     return (
@@ -338,7 +365,7 @@ function RenderToscNode({
         style={{
           ...baseStyle,
           backgroundColor: node.properties.background
-            ? toRgba(color, node.type === "GRID" ? 0.14 : 1)
+            ? toRgbaCss(color, node.type === "GRID" ? 0.14 : 1)
             : "transparent",
           border: borderCss,
           pointerEvents: node.properties.interactive ? "auto" : "none",
@@ -350,6 +377,7 @@ function RenderToscNode({
             node={child}
             state={state}
             activePressIds={activePressIds}
+            showBounds={showBounds}
             locked={locked}
             onButtonPress={onButtonPress}
             onButtonRelease={onButtonRelease}
@@ -388,10 +416,10 @@ function RenderToscNode({
         style={{
           ...baseStyle,
           backgroundColor: node.properties.background
-            ? toRgba(color)
+            ? toRgbaCss(color)
             : "transparent",
           border: borderCss,
-          color: toRgba(textColor),
+          color: toRgbaCss(textColor),
           fontSize: `${node.properties.textSize ?? 24}px`,
           fontWeight: 700,
           lineHeight: 1.2,
@@ -448,18 +476,22 @@ function RenderToscNode({
         className="touch-none transition-[filter,transform] duration-75 focus-visible:outline-2 focus-visible:outline-amber-400"
         style={{
           ...baseStyle,
-          backgroundColor: toRgba(color, bgAlpha),
+          backgroundColor: toRgbaCss(color, bgAlpha),
           border: node.properties.outline
-            ? `3px solid ${toRgba(color, isActive ? 1 : 0.78)}`
+            ? `3px ${borderStyle} ${toRgbaCss(color, isActive ? 1 : 0.78)}`
             : "none",
           boxShadow: isActive
-            ? `0 0 24px ${toRgba(color, 0.55)}, inset 0 0 14px ${toRgba(color, 0.4)}`
+            ? `0 0 24px ${toRgbaCss(color, 0.55)}, inset 0 0 14px ${toRgbaCss(color, 0.4)}`
             : "inset 0 1px 0 rgba(255,255,255,0.06)",
           transform: isActive ? "scale(0.985)" : "scale(1)",
           pointerEvents: "auto",
           cursor: locked ? "not-allowed" : "pointer",
         }}
-      />
+      >
+        {showBounds && (
+          <BoundsTag x={frame.x} y={frame.y} w={frame.w} h={frame.h} />
+        )}
+      </button>
     );
   }
 
@@ -469,6 +501,7 @@ function RenderToscNode({
         node={node}
         value={state.values[node.id] ?? 0}
         baseStyle={baseStyle}
+        showBounds={showBounds}
         locked={locked}
         onChange={(val) => onFaderChange(node, val)}
       />
@@ -481,6 +514,7 @@ function RenderToscNode({
         node={node}
         value={state.values[node.id] ?? 0}
         baseStyle={baseStyle}
+        showBounds={showBounds}
         locked={locked}
         onDelta={(delta) => onEncoderDelta(node, delta)}
       />
@@ -490,23 +524,46 @@ function RenderToscNode({
   return null;
 }
 
+function BoundsTag({
+  x,
+  y,
+  w,
+  h,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}) {
+  return (
+    <span
+      className="pointer-events-none absolute top-1 left-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[15px] leading-none text-cyan-300"
+      aria-hidden="true"
+    >
+      {x},{y} · {w}×{h}
+    </span>
+  );
+}
+
 function TouchOscFader({
   node,
   value,
   baseStyle,
+  showBounds,
   locked,
   onChange,
 }: {
   node: ToscNode;
   value: number;
   baseStyle: React.CSSProperties;
+  showBounds: boolean;
   locked: boolean;
   onChange: (val: number) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const isHorizontal = node.properties.orientation === 1;
-  const { color } = node.properties;
+  const { color, frame } = node.properties;
 
   const updateFromPointer = (clientX: number, clientY: number) => {
     const el = trackRef.current;
@@ -572,13 +629,12 @@ function TouchOscFader({
       style={{
         ...baseStyle,
         backgroundColor: "rgba(255,255,255,0.04)",
-        border: `2px solid ${toRgba(color, 0.55)}`,
+        border: `2px solid ${toRgbaCss(color, 0.55)}`,
         overflow: "hidden",
         pointerEvents: "auto",
-        cursor: locked ? "not-allowed" : "ns-resize",
+        cursor: locked ? "not-allowed" : isHorizontal ? "ew-resize" : "ns-resize",
       }}
     >
-      {/* Fader bar fill */}
       {node.properties.bar !== false && (
         <div
           style={{
@@ -587,13 +643,12 @@ function TouchOscFader({
             bottom: 0,
             width: isHorizontal ? `${pct}%` : "100%",
             height: isHorizontal ? "100%" : `${pct}%`,
-            backgroundColor: toRgba(color, 0.34),
+            backgroundColor: toRgbaCss(color, 0.34),
             pointerEvents: "none",
           }}
         />
       )}
 
-      {/* Center track groove */}
       <div
         style={{
           position: "absolute",
@@ -607,7 +662,6 @@ function TouchOscFader({
         }}
       />
 
-      {/* Fader cap / cursor */}
       {node.properties.cursor !== false && (
         <div
           style={{
@@ -617,12 +671,16 @@ function TouchOscFader({
             width: isHorizontal ? "36px" : "88%",
             height: isHorizontal ? "88%" : "36px",
             borderRadius: "6px",
-            backgroundColor: toRgba(color, 0.95),
+            backgroundColor: toRgbaCss(color, 0.95),
             border: "2px solid rgba(255,255,255,0.75)",
-            boxShadow: `0 0 18px ${toRgba(color, 0.5)}`,
+            boxShadow: `0 0 18px ${toRgbaCss(color, 0.5)}`,
             pointerEvents: "none",
           }}
         />
+      )}
+
+      {showBounds && (
+        <BoundsTag x={frame.x} y={frame.y} w={frame.w} h={frame.h} />
       )}
     </div>
   );
@@ -632,18 +690,20 @@ function TouchOscEncoder({
   node,
   value,
   baseStyle,
+  showBounds,
   locked,
   onDelta,
 }: {
   node: ToscNode;
   value: number;
   baseStyle: React.CSSProperties;
+  showBounds: boolean;
   locked: boolean;
   onDelta: (delta: number) => void;
 }) {
   const draggingRef = useRef(false);
   const lastYRef = useRef(0);
-  const { color } = node.properties;
+  const { color, frame } = node.properties;
   const angleDeg = value * 300 - 150;
 
   return (
@@ -697,13 +757,12 @@ function TouchOscEncoder({
       style={{
         ...baseStyle,
         backgroundColor: "rgba(25, 27, 32, 0.9)",
-        border: `6px solid ${toRgba(color, 0.85)}`,
-        boxShadow: `inset 0 0 40px ${toRgba(color, 0.18)}, 0 0 30px ${toRgba(color, 0.16)}`,
+        border: `6px solid ${toRgbaCss(color, 0.85)}`,
+        boxShadow: `inset 0 0 40px ${toRgbaCss(color, 0.18)}, 0 0 30px ${toRgbaCss(color, 0.16)}`,
         pointerEvents: "auto",
         cursor: locked ? "not-allowed" : "grab",
       }}
     >
-      {/* Rotating indicator arm */}
       <div
         style={{
           position: "absolute",
@@ -723,11 +782,15 @@ function TouchOscEncoder({
             height: "48px",
             transform: "translateX(-50%)",
             borderRadius: "7px",
-            backgroundColor: toRgba(color, 1),
-            boxShadow: `0 0 14px ${toRgba(color, 0.8)}`,
+            backgroundColor: toRgbaCss(color, 1),
+            boxShadow: `0 0 14px ${toRgbaCss(color, 0.8)}`,
           }}
         />
       </div>
+
+      {showBounds && (
+        <BoundsTag x={frame.x} y={frame.y} w={frame.w} h={frame.h} />
+      )}
     </div>
   );
 }

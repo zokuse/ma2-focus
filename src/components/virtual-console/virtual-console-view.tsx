@@ -1,18 +1,24 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Grid2x2,
   Lock,
   Maximize2,
   Minimize2,
   Radio,
+  Scan,
   Sliders,
   Terminal,
   Unlock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  flattenLayoutControls,
+  type SurfaceFitMode,
+} from "@/lib/console-geometry";
 import { MOCK_CONSOLE_LAYOUTS } from "@/lib/mock-console-layout";
 import {
   TouchOscSurface,
@@ -31,6 +37,9 @@ export function VirtualConsoleView() {
   const [selectedLayoutId, setSelectedLayoutId] = useState(
     MOCK_CONSOLE_LAYOUTS[0].id,
   );
+  const [fitMode, setFitMode] = useState<SurfaceFitMode>("fit");
+  const [showBounds, setShowBounds] = useState(false);
+  const [scalePct, setScalePct] = useState(45);
   const [locked, setLocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lastEvent, setLastEvent] = useState<DispatchLogItem | null>(null);
@@ -41,6 +50,17 @@ export function VirtualConsoleView() {
   const activeLayout =
     MOCK_CONSOLE_LAYOUTS.find((l) => l.id === selectedLayoutId) ??
     MOCK_CONSOLE_LAYOUTS[0];
+
+  const controlCount = useMemo(
+    () =>
+      flattenLayoutControls(activeLayout.root).filter((c) => c.interactive)
+        .length,
+    [activeLayout],
+  );
+
+  const handleScaleChange = useCallback((scale: number) => {
+    setScalePct(Math.round(scale * 100));
+  }, []);
 
   const handleControlInteract = useCallback((ev: ControlInteractionEvent) => {
     seqRef.current += 1;
@@ -74,7 +94,6 @@ export function VirtualConsoleView() {
       ref={stageRef}
       className="flex flex-col gap-4 rounded-2xl border bg-[#0f1115] p-3 text-neutral-100 shadow-lg sm:p-4"
     >
-      {/* Top Console Header Bar */}
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <Button
@@ -96,14 +115,14 @@ export function VirtualConsoleView() {
                 Virtual Console grandMA2
               </h1>
               <p className="text-xs text-neutral-400">
-                UI/UX Layout TouchOSC · Eksekusi via Telnet (Mode Preview Stub)
+                UI/UX Layout TouchOSC ({controlCount} kontrol interaktif · skala{" "}
+                {scalePct}%)
               </p>
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Layout preset selector (stub data) */}
           <label className="sr-only" htmlFor="layout-preset-select">
             Pilih layout konsol
           </label>
@@ -120,11 +139,38 @@ export function VirtualConsoleView() {
             ))}
           </select>
 
-          {/* Telnet stub status pill */}
           <span className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300">
             <Radio className="size-3.5" aria-hidden="true" />
             Telnet Stub · Siap
           </span>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setFitMode((m) => (m === "fit" ? "width" : "fit"))
+            }
+            className="border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
+          >
+            <Scan className="size-3.5" aria-hidden="true" />
+            {fitMode === "fit" ? "Fit Layar" : "Lebar Penuh"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowBounds((v) => !v)}
+            className={
+              showBounds
+                ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                : "border-neutral-700 bg-[#0d0f13] text-neutral-200 hover:bg-neutral-800"
+            }
+          >
+            <Grid2x2 className="size-3.5" aria-hidden="true" />
+            Koordinat
+          </Button>
 
           <Button
             type="button"
@@ -172,17 +218,18 @@ export function VirtualConsoleView() {
         </div>
       </header>
 
-      {/* Main TouchOSC Proportional Surface */}
       <TouchOscSurface
         key={activeLayout.id}
         root={activeLayout.root}
         canvasWidth={activeLayout.canvasWidth}
         canvasHeight={activeLayout.canvasHeight}
+        fitMode={fitMode}
+        showBounds={showBounds}
         locked={locked}
+        onScaleChange={handleScaleChange}
         onControlInteract={handleControlInteract}
       />
 
-      {/* Telnet Command Execution Preview Strip */}
       <footer className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-neutral-300">
