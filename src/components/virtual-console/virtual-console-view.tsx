@@ -14,7 +14,11 @@ import {
   Vibrate,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ConnectionStatusBanner } from "@/components/virtual-console/connection-status-banner";
+import {
+  ConnectionStatusBanner,
+  type ConsoleTransportMode,
+  type RealTelnetConfig,
+} from "@/components/virtual-console/connection-status-banner";
 import {
   ExecutionLogPanel,
   type ExecutionLogEntry,
@@ -38,7 +42,15 @@ import {
   type ControlTxIndicator,
 } from "@/components/virtual-console/touch-osc-surface";
 
-export function VirtualConsoleView() {
+interface VirtualConsoleViewProps {
+  showDashboardLink?: boolean;
+}
+
+export function VirtualConsoleView({
+  showDashboardLink = false,
+}: VirtualConsoleViewProps) {
+  const [transportMode, setTransportMode] =
+    useState<ConsoleTransportMode>("simulasi");
   const [selectedLayoutId, setSelectedLayoutId] = useState(
     MOCK_CONSOLE_LAYOUTS[0].id,
   );
@@ -46,8 +58,19 @@ export function VirtualConsoleView() {
   const [selectedProfileId, setSelectedProfileId] = useState(
     MOCK_CONNECTION_PROFILES[0].id,
   );
-  const [connectionState, setConnectionState] =
+  const [mockConnectionState, setMockConnectionState] =
     useState<TelnetConnectionState>("connected");
+  const [realConnectionState, setRealConnectionState] =
+    useState<TelnetConnectionState>("disconnected");
+  const [realPrompt, setRealPrompt] = useState("[Fixture]>");
+  const [realError, setRealError] = useState<string | null>(null);
+  const [isConnectingReal, setIsConnectingReal] = useState(false);
+  const [realConfig, setRealConfig] = useState<RealTelnetConfig>({
+    host: "127.0.0.1",
+    port: 30000,
+    username: "administrator",
+    password: "admin",
+  });
   const [simulateError, setSimulateError] = useState(false);
   const [fitMode, setFitMode] = useState<SurfaceFitMode>("fit");
   const [showBounds, setShowBounds] = useState(false);
@@ -62,6 +85,36 @@ export function VirtualConsoleView() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
   const txClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const connectionState =
+    transportMode === "real" ? realConnectionState : mockConnectionState;
+
+  useEffect(() => {
+    if (transportMode !== "real") return;
+    let active = true;
+    fetch("/api/telnet")
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active) return;
+        if (data?.state) setRealConnectionState(data.state);
+        if (data?.prompt) setRealPrompt(data.prompt);
+        if (data?.host) {
+          setRealConfig((prev) => ({
+            ...prev,
+            host: data.host,
+            port: Number(data.port) || 30000,
+            username: data.username ?? prev.username,
+          }));
+        }
+        setRealError(data?.lastError ?? null);
+      })
+      .catch(() => {
+        // keep current UI state if poll fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [transportMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -102,6 +155,49 @@ export function VirtualConsoleView() {
     setScalePct(Math.round(scale * 100));
   }, []);
 
+  const handleRealConnect = useCallback(async () => {
+    setIsConnectingReal(true);
+    setRealError(null);
+    setRealConnectionState("reconnecting");
+    try {
+      const res = await fetch("/api/telnet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "connect",
+          host: realConfig.host,
+          port: realConfig.port,
+          username: realConfig.username,
+          password: realConfig.password,
+        }),
+      });
+      const data = await res.json();
+      setRealConnectionState(data.state ?? "failed");
+      if (data.prompt) setRealPrompt(data.prompt);
+      setRealError(data.lastError ?? null);
+    } catch (err) {
+      setRealConnectionState("failed");
+      setRealError(
+        err instanceof Error ? err.message : "Gagal menghubungi endpoint Telnet.",
+      );
+    } finally {
+      setIsConnectingReal(false);
+    }
+  }, [realConfig]);
+
+  const handleRealDisconnect = useCallback(async () => {
+    try {
+      await fetch("/api/telnet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "disconnect" }),
+      });
+    } finally {
+      setRealConnectionState("disconnected");
+      setRealError(null);
+    }
+  }, []);
+
   const handleControlInteract = useCallback(
     async (ev: ControlInteractionEvent) => {
       seqRef.current += 1;
@@ -116,16 +212,71 @@ export function VirtualConsoleView() {
         seq: curSeq,
       });
 
-      const res = await dispatchMockTelnetCommand({
-        connectionState,
-        profile: activeProfile,
-        controlKey: ev.nodeId,
-        controlName: ev.controlName,
-        command: ev.telnetCommand,
-        rawValue: ev.value,
-        simulateConsoleError: simulateError,
-        translateError: translateTelnetErrorToPlainLanguage,
-      });
+      let res: Awaited<ReturnType<typeof dispatchMockTelnetCommand>>;
+      if (transportMode === "real") {
+        const cmd = ev.telnetCommand?.trim();
+        if (!cmd) {
+          res = {
+            ok: true,
+            status: "UNMAPPED",
+            command: `[Lokal UI] ${ev.controlName}`,
+            replyLine: "Aksi lokal UI dijalankan (belum ada mapping Telnet).",
+            latencyMs: 1,
+            prompt: realPrompt,
+          };
+        } else {
+          try {
+            const response = await fetch("/api/telnet", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "exec", command: cmd }),
+            });
+            const data = await response.json();
+            if (data.status === "BLOCKED") {
+              setRealConnectionState("disconnected");
+            }
+            if (data.prompt) {
+              setRealPrompt(data.prompt);
+            }
+            res = {
+              ok: Boolean(data.ok),
+              status: data.status ?? "ERROR",
+              command: data.command ?? cmd,
+              replyLine: data.replyLine ?? "",
+              errorMessage: data.errorMessage,
+              plainError: data.plainError,
+              latencyMs: data.latencyMs ?? 1,
+              prompt: data.prompt ?? realPrompt,
+            };
+          } catch (err) {
+            const rawErr =
+              err instanceof Error
+                ? err.message
+                : "Gagal mengirim perintah Telnet.";
+            res = {
+              ok: false,
+              status: "BLOCKED",
+              command: cmd,
+              replyLine: rawErr,
+              errorMessage: rawErr,
+              plainError: translateTelnetErrorToPlainLanguage(rawErr),
+              latencyMs: 1,
+              prompt: realPrompt,
+            };
+          }
+        }
+      } else {
+        res = await dispatchMockTelnetCommand({
+          connectionState,
+          profile: activeProfile,
+          controlKey: ev.nodeId,
+          controlName: ev.controlName,
+          command: ev.telnetCommand,
+          rawValue: ev.value,
+          simulateConsoleError: simulateError,
+          translateError: translateTelnetErrorToPlainLanguage,
+        });
+      }
 
       if (res.status === "EXECUTED") {
         setSentCount((c) => c + 1);
@@ -155,7 +306,7 @@ export function VirtualConsoleView() {
       setLastEvent(item);
       setHistory((prev) => [item, ...prev].slice(0, 25));
     },
-    [connectionState, activeProfile, simulateError],
+    [transportMode, connectionState, activeProfile, simulateError, realPrompt],
   );
 
   const handleSendManualCommand = useCallback(
@@ -196,18 +347,22 @@ export function VirtualConsoleView() {
       </span>
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-[#161920] px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="text-neutral-300 hover:bg-neutral-800 hover:text-white"
-          >
-            <Link href="/app">
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              Dashboard
-            </Link>
-          </Button>
-          <div className="h-5 w-px bg-neutral-800" aria-hidden="true" />
+          {showDashboardLink ? (
+            <>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="text-neutral-300 hover:bg-neutral-800 hover:text-white"
+              >
+                <Link href="/app">
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                  Dashboard
+                </Link>
+              </Button>
+              <div className="h-5 w-px bg-neutral-800" aria-hidden="true" />
+            </>
+          ) : null}
           <div className="flex items-center gap-2">
             <Sliders className="size-4 text-amber-400" aria-hidden="true" />
             <div>
@@ -332,10 +487,18 @@ export function VirtualConsoleView() {
       </header>
 
       <ConnectionStatusBanner
+        transportMode={transportMode}
+        onTransportModeChange={setTransportMode}
         connectionState={connectionState}
         profile={activeProfile}
+        realConfig={realConfig}
+        realError={realError}
+        isConnecting={isConnectingReal}
+        onRealConfigChange={setRealConfig}
+        onRealConnect={handleRealConnect}
+        onRealDisconnect={handleRealDisconnect}
         onProfileChange={setSelectedProfileId}
-        onStateChange={setConnectionState}
+        onStateChange={setMockConnectionState}
       />
 
       <LayoutPageNav
@@ -365,7 +528,9 @@ export function VirtualConsoleView() {
         isSending={txIndicator?.status === "SENDING"}
         sentCount={sentCount}
         simulateError={simulateError}
-        activePrompt={activeProfile.prompt}
+        activePrompt={
+          transportMode === "real" ? realPrompt : activeProfile.prompt
+        }
         onSendManualCommand={handleSendManualCommand}
         onToggleSimulateError={() => setSimulateError((v) => !v)}
         onClearHistory={() => {
