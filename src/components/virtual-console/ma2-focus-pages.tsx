@@ -657,10 +657,13 @@ export function Ma2PosPresetsPage({
       <div className="grid flex-1 grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-1.5">
         {visiblePresets.map((preset) => {
           const isActive = activePresetId === preset.id;
+          const displayName = preset.occupied
+            ? preset.name
+            : preset.name || "Empty";
           return (
             <Ma2KeyButton
               key={preset.id}
-              label={preset.name}
+              label={displayName}
               subLabel={`2.${String(preset.id).padStart(2, "0")}${preset.mode ? ` · ${preset.mode[0]}` : ""}`}
               variant={preset.occupied ? "olive" : "dark"}
               active={isActive}
@@ -669,7 +672,7 @@ export function Ma2PosPresetsPage({
                 if (poolMode === "recall") {
                   setActivePresetId(preset.id);
                   ctrl.onImmediateCommand(
-                    `Pos 2.${preset.id} (${preset.name})`,
+                    `Pos 2.${preset.id} (${displayName})`,
                     `At Preset 2.${preset.id}`,
                   );
                 } else {
@@ -678,7 +681,7 @@ export function Ma2PosPresetsPage({
                 }
               }}
               className={`relative min-h-[64px] md:min-h-0 justify-between p-2 ${
-                !preset.occupied ? "opacity-60 hover:opacity-95" : ""
+                !preset.occupied ? "opacity-55 hover:opacity-95" : ""
               }`}
             >
               <div className="flex w-full items-center justify-between text-[10px] leading-none">
@@ -691,8 +694,12 @@ export function Ma2PosPresetsPage({
                   </span>
                 ) : null}
               </div>
-              <span className="line-clamp-2 text-center text-xs sm:text-[13px] font-semibold leading-tight">
-                {preset.name}
+              <span
+                className={`line-clamp-2 text-center text-xs sm:text-[13px] font-semibold leading-tight ${
+                  preset.occupied ? "" : "text-neutral-500"
+                }`}
+              >
+                {displayName}
               </span>
               <span className="h-0.5 w-full rounded-full bg-amber-500/30" />
             </Ma2KeyButton>

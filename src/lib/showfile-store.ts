@@ -97,6 +97,31 @@ export interface ShowfileData {
   positionPresets: ShowPresetItem[];
 }
 
+export function createEmptyPositionPresets(count = 120): ShowPresetItem[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    name: "",
+    occupied: false,
+    mode: undefined,
+  }));
+}
+
+export function createEmptyShowfileData(): ShowfileData {
+  return {
+    source: "telnet",
+    syncedAt: null,
+    layouts: [
+      {
+        id: 1,
+        name: "MA2 Showfile (Syncing...)",
+        fixtures: [],
+      },
+    ],
+    groups: [],
+    positionPresets: createEmptyPositionPresets(120),
+  };
+}
+
 export function createDefaultShowfileData(): ShowfileData {
   const backTruss: RigFixture[] = Array.from({ length: 8 }, (_, i) => ({
     id: 101 + i,
@@ -434,8 +459,8 @@ export function parseMa2XmlExport(xmlText: string): {
     const attrs = match[1];
     const idx = Number(getAttr(attrs, "index") ?? getAttr(attrs, "id") ?? "-1");
     const name = getAttr(attrs, "name");
-    if (idx >= 0 && name) {
-      presets.push({ id: idx + 1, name });
+    if (idx >= 0) {
+      presets.push({ id: idx + 1, name: name?.trim() || `Pos ${idx + 1}` });
     }
   }
 
@@ -445,8 +470,8 @@ export function parseMa2XmlExport(xmlText: string): {
     const attrs = match[1];
     const idx = Number(getAttr(attrs, "index") ?? getAttr(attrs, "id") ?? "-1");
     const name = getAttr(attrs, "name");
-    if (idx >= 0 && name) {
-      groups.push({ id: idx + 1, name });
+    if (idx >= 0) {
+      groups.push({ id: idx + 1, name: name?.trim() || `Group ${idx + 1}` });
     }
   }
 

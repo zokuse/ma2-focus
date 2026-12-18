@@ -872,16 +872,16 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           {Array.from({ length: 20 }, (_, i) => {
             const grp = ctrl.showfile?.groups[i];
             const num = grp?.id ?? 1001 + i;
-            const grpName = grp?.name ?? `group`;
+            const grpName = grp?.name ?? "Empty";
             return (
               <Ma2KeyButton
                 key={num}
                 label={grpName}
                 subLabel={String(num)}
-                variant="blue"
+                variant={grp ? "blue" : "dark"}
                 active={activeToggles[`group-${num}`]}
                 locked={locked}
-                className="min-h-[46px] md:min-h-0"
+                className={`min-h-[46px] md:min-h-0 ${!grp ? "opacity-55" : ""}`}
                 onPress={() =>
                   ctrl.onImmediateCommand(`Group ${num} (${grpName})`, `Group ${num}`)
                 }
@@ -914,7 +914,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             const pre = ctrl.showfile?.positionPresets[i];
             const num = pre?.id ?? i + 1;
             const padded = String(num).padStart(2, "0");
-            const preName = pre?.name ?? `position ${padded}`;
+            const preName = pre?.occupied ? pre.name : pre?.name || "Empty";
             return (
               <Ma2KeyButton
                 key={num}
@@ -922,7 +922,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 subLabel={`2.${padded}`}
                 variant={pre?.occupied ? "olive" : "dark"}
                 locked={locked}
-                className="min-h-[46px] md:min-h-0"
+                className={`min-h-[46px] md:min-h-0 ${!pre?.occupied ? "opacity-55" : ""}`}
                 onPress={() =>
                   ctrl.onImmediateCommand(
                     `Pos 2.${padded} (${preName})`,

@@ -430,6 +430,9 @@ export function VirtualConsoleView() {
       {/* Main Full-Screen Console Surface */}
       <Ma2FullSurface
         locked={locked}
+        isRealConnected={
+          transportMode === "real" && realConnectionState === "connected"
+        }
         onToggleLock={() => setLocked((v) => !v)}
         onAppendToken={appendToken}
         onExecuteBuffer={executeBuffer}

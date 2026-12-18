@@ -32,6 +32,8 @@ import {
 import { MultiNodeCoalescer } from "@/lib/pointer-input";
 import {
   createDefaultShowfileData,
+  createEmptyPositionPresets,
+  createEmptyShowfileData,
   parseMa2XmlExport,
   type RigFixture,
   type ShowfileData,
@@ -45,6 +47,7 @@ export interface FullSurfaceDispatchEvent {
 
 interface Ma2FullSurfaceProps {
   locked: boolean;
+  isRealConnected?: boolean;
   onToggleLock: () => void;
   onAppendToken: (token: string) => void;
   onExecuteBuffer: () => void;
@@ -114,6 +117,7 @@ const DEFAULT_FADER_VALUES: Record<string, number> = {
 
 export function Ma2FullSurface({
   locked,
+  isRealConnected = false,
   onToggleLock,
   onAppendToken,
   onExecuteBuffer,
@@ -314,23 +318,23 @@ export function Ma2FullSurface({
       }
 
       setShowfile((prev) => {
-        const prevPresetMap = new Map(
-          prev.positionPresets.map((p) => [p.id, p]),
+        // Start from 120 empty slots so default placeholder names never linger after real MA2 sync
+        const syncedPresetMap = new Map(
+          createEmptyPositionPresets(120).map((p) => [p.id, p]),
         );
         for (const fp of fetchedPresets) {
-          prevPresetMap.set(fp.id, {
+          syncedPresetMap.set(fp.id, {
             id: fp.id,
             name: fp.name,
             occupied: true,
-            mode: prevPresetMap.get(fp.id)?.mode ?? "Selective",
+            mode: "Selective",
           });
         }
-        const nextPresets = Array.from(prevPresetMap.values()).sort(
+        const nextPresets = Array.from(syncedPresetMap.values()).sort(
           (a, b) => a.id - b.id,
         );
 
-        const nextGroups =
-          fetchedGroups.length > 0 ? fetchedGroups : prev.groups;
+        const nextGroups = fetchedGroups;
 
         const existingPositions = new Map(
           (prev.layouts[0]?.fixtures ?? []).map((f) => [f.id, f]),
@@ -409,7 +413,11 @@ export function Ma2FullSurface({
               ]
             : prev.layouts;
 
-        const nextPresets = [...prev.positionPresets];
+        const basePresets =
+          parsed.presets.length > 0 || prev.source === "default"
+            ? createEmptyPositionPresets(120)
+            : [...prev.positionPresets];
+        const nextPresets = [...basePresets];
         if (parsed.presets.length > 0) {
           for (const pp of parsed.presets) {
             const idx = nextPresets.findIndex((x) => x.id === pp.id);
@@ -426,7 +434,11 @@ export function Ma2FullSurface({
         }
 
         const nextGroups =
-          parsed.groups.length > 0 ? parsed.groups : prev.groups;
+          parsed.groups.length > 0
+            ? parsed.groups
+            : prev.source === "default"
+              ? []
+              : prev.groups;
 
         return {
           source: "xml",
@@ -449,6 +461,21 @@ export function Ma2FullSurface({
       );
     }
   }, []);
+
+  const autoSyncedOnConnectRef = useRef(false);
+  useEffect(() => {
+    if (!isRealConnected) {
+      autoSyncedOnConnectRef.current = false;
+      return;
+    }
+    if (!autoSyncedOnConnectRef.current) {
+      autoSyncedOnConnectRef.current = true;
+      setShowfile((prev) =>
+        prev.source === "default" ? createEmptyShowfileData() : prev,
+      );
+      void handleSyncFromTelnet();
+    }
+  }, [isRealConnected, handleSyncFromTelnet]);
 
   const handleOpenStoreDialog = useCallback(
     (presetId: number, mode: StoreDialogActionMode) => {
@@ -796,7 +823,12 @@ export function Ma2FullSurface({
                 p.id === presetId
                   ? {
                       ...p,
-                      name: safeLabel || p.name,
+                      name:
+                        method === "remove"
+                          ? ""
+                          : safeLabel ||
+                            p.name ||
+                            `Pos ${String(presetId).padStart(2, "0")}`,
                       occupied: method !== "remove",
                       mode: scope,
                     }
@@ -827,7 +859,7 @@ export function Ma2FullSurface({
                 p.id === presetId
                   ? {
                       ...p,
-                      name: `Pos ${String(presetId).padStart(2, "0")}`,
+                      name: "",
                       occupied: false,
                       mode: undefined,
                     }

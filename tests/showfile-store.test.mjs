@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   buildMa2FixtureSelectionCommand,
   createDefaultShowfileData,
+  createEmptyPositionPresets,
+  createEmptyShowfileData,
   parseMa2ListLines,
   parseMa2XmlExport,
 } from "../src/lib/showfile-store.ts";
@@ -115,5 +117,13 @@ test("showfile-store", async (t) => {
     const parsedCha = parseMa2XmlExport(channelXml);
     assert.equal(parsedCha.fixtures[0].kind, "channel");
     assert.equal(parsedCha.fixtures[0].name, "Front Wash 5");
+
+    const emptySlots = createEmptyPositionPresets(120);
+    assert.equal(emptySlots.length, 120);
+    assert.ok(emptySlots.every((p) => !p.occupied && p.name === ""));
+
+    const emptyShow = createEmptyShowfileData();
+    assert.equal(emptyShow.groups.length, 0);
+    assert.equal(emptyShow.layouts[0].fixtures.length, 0);
   });
 });
