@@ -338,15 +338,9 @@ export function Ma2LayoutViewPage({
         }}
         className="touch-none select-none relative bg-[#050507]"
       >
-        {/* Stage Orientation Guides */}
-        <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center text-[10px] tracking-[0.25em] text-neutral-500">
-          UPSTAGE / BACK TRUSS
-        </div>
+        {/* Stage Center Crosshair Guides */}
         <div className="pointer-events-none absolute inset-x-6 top-1/2 h-px bg-neutral-900" />
         <div className="pointer-events-none absolute inset-y-6 left-1/2 w-px bg-neutral-900" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center text-[10px] tracking-[0.25em] text-neutral-500">
-          DOWNSTAGE / AUDIENCE
-        </div>
 
         {/* Marquee Box */}
         {marquee ? (
