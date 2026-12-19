@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildMa2FixtureSelectionCommand,
+  computeLayoutTileBounds,
   createDefaultShowfileData,
   createEmptyPositionPresets,
   createEmptyShowfileData,
@@ -125,5 +126,33 @@ test("showfile-store", async (t) => {
     const emptyShow = createEmptyShowfileData();
     assert.equal(emptyShow.groups.length, 0);
     assert.equal(emptyShow.layouts[0].fixtures.length, 0);
+  });
+
+  await t.test("computes non-overlapping tile bounds for tightly spaced MA2 fixture rows", () => {
+    const denseRow = Array.from({ length: 8 }, (_, i) => ({
+      id: 4001 + i,
+      x: 52 + i * 5.2,
+      y: 52,
+    }));
+    const secondRow = Array.from({ length: 4 }, (_, i) => ({
+      id: 5001 + i,
+      x: 60 + i * 5.2,
+      y: 65,
+    }));
+    const all = [...denseRow, ...secondRow];
+    const bounds = computeLayoutTileBounds(all);
+
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i];
+        const b = all[j];
+        const ba = bounds.get(a.id);
+        const bb = bounds.get(b.id);
+        assert.ok(ba && bb);
+        const overlapX = Math.abs(a.x - b.x) < (ba.widthPct + bb.widthPct) / 2;
+        const overlapY = Math.abs(a.y - b.y) < (ba.heightPct + bb.heightPct) / 2;
+        assert.equal(overlapX && overlapY, false);
+      }
+    }
   });
 });
