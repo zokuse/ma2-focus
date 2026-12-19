@@ -26,6 +26,7 @@ import {
 } from "@/components/virtual-console/ma2-widgets";
 import {
   DeltaAccumulator,
+  formatMa2EncoderResolutionCommand,
   formatMa2RelativeAttributeCommand,
   getAttributeFullTurnUnits,
 } from "@/lib/encoder-command";
@@ -502,7 +503,10 @@ export function Ma2FullSurface({
     precision,
     onChangePrecision: (next) => {
       setPrecision(next);
-      localStatusRef.current?.("Precision", `Encoder: ${next.toUpperCase()}`);
+      sendImmediate(
+        `Encoder ${next.toUpperCase()}`,
+        formatMa2EncoderResolutionCommand(next),
+      );
     },
     execTheme,
     faderPage,

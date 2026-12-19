@@ -27,6 +27,12 @@ export function formatPanTiltRelativeCommand(
   return parts.length > 0 ? parts.join("; ") : null;
 }
 
+export function formatMa2EncoderResolutionCommand(
+  precision: "normal" | "fine" | "ultra",
+): string {
+  return `Assign Attribute * /encoderresolution=${precision}`;
+}
+
 export function getAttributeFullTurnUnits(attrName: string): number {
   const lower = attrName.toLowerCase();
   if (lower.includes("pan")) return 180;

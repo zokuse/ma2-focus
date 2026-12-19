@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DeltaAccumulator,
+  formatMa2EncoderResolutionCommand,
   formatMa2RelativeAttributeCommand,
   formatPanTiltRelativeCommand,
 } from "../src/lib/encoder-command.ts";
@@ -51,5 +52,20 @@ test("encoder-command", async (t) => {
     assert.equal(emitted.length, 2);
     assert.equal(emitted[0].delta, 1.5);
     assert.equal(emitted[1].delta, 6.0);
+  });
+
+  await t.test("formats grandMA2 Assign Attribute encoderresolution command", () => {
+    assert.equal(
+      formatMa2EncoderResolutionCommand("normal"),
+      "Assign Attribute * /encoderresolution=normal",
+    );
+    assert.equal(
+      formatMa2EncoderResolutionCommand("fine"),
+      "Assign Attribute * /encoderresolution=fine",
+    );
+    assert.equal(
+      formatMa2EncoderResolutionCommand("ultra"),
+      "Assign Attribute * /encoderresolution=ultra",
+    );
   });
 });
