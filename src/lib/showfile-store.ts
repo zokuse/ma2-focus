@@ -9,89 +9,59 @@ export interface RigFixture {
   color?: string;
 }
 
-export interface LayoutTileBounds {
-  widthPct: number;
-  heightPct: number;
+export interface UniformLayoutStage {
+  widthPx: number;
+  heightPx: number;
+  tilePx: number;
 }
 
 /**
- * Compute per-fixture percentage width/height from neighbor spacing so fixtures
- * keep their exact MA2 stage coordinates without overlapping adjacent tiles.
+ * Compute uniform square fixture tile size and minimum stage dimensions so
+ * every fixture renders as an identical square at its exact grandMA2 (x%, y%)
+ * position without overlapping adjacent fixtures.
  */
-export function computeLayoutTileBounds(
+export function computeUniformLayoutStage(
   fixtures: Pick<RigFixture, "id" | "x" | "y">[],
-): Map<number, LayoutTileBounds> {
-  const result = new Map<number, LayoutTileBounds>();
-  if (fixtures.length === 0) return result;
+  baseTilePx = 56,
+  minGapPx = 6,
+): UniformLayoutStage {
+  let widthPx = 960;
+  let heightPx = 520;
+  const tilePx = baseTilePx;
+  const minCenterDist = tilePx + minGapPx;
 
-  const clamp = (v: number, min: number, max: number) =>
-    Math.max(min, Math.min(max, v));
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (let i = 0; i < fixtures.length; i++) {
+      const a = fixtures[i];
+      for (let j = i + 1; j < fixtures.length; j++) {
+        const b = fixtures[j];
+        const dxPct = Math.abs(a.x - b.x);
+        const dyPct = Math.abs(a.y - b.y);
+        const dxPx = (dxPct / 100) * widthPx;
+        const dyPx = (dyPct / 100) * heightPx;
 
-  for (const f of fixtures) {
-    let minDx = Infinity;
-    for (const o of fixtures) {
-      if (o.id === f.id) continue;
-      const dy = Math.abs(o.y - f.y);
-      const dx = Math.abs(o.x - f.x);
-      if (dy < 7.5 && dx > 0.25 && dx < minDx) {
-        minDx = dx;
-      }
-    }
-    const widthPct = clamp(
-      Number.isFinite(minDx) ? minDx * 0.9 : 9.5,
-      3.8,
-      10.5,
-    );
-
-    let minDy = Infinity;
-    for (const o of fixtures) {
-      if (o.id === f.id) continue;
-      const dx = Math.abs(o.x - f.x);
-      const dy = Math.abs(o.y - f.y);
-      if (dx < widthPct * 0.98 && dy > 0.25 && dy < minDy) {
-        minDy = dy;
-      }
-    }
-    const heightPct = clamp(
-      Number.isFinite(minDy) ? minDy * 0.86 : 10,
-      6.0,
-      11.5,
-    );
-
-    result.set(f.id, {
-      widthPct: Math.round(widthPct * 100) / 100,
-      heightPct: Math.round(heightPct * 100) / 100,
-    });
-  }
-
-  // Second pass: ensure diagonal/staggered neighbors do not overlap either
-  for (let i = 0; i < fixtures.length; i++) {
-    const a = fixtures[i];
-    const ba = result.get(a.id);
-    if (!ba) continue;
-    for (let j = i + 1; j < fixtures.length; j++) {
-      const b = fixtures[j];
-      const bb = result.get(b.id);
-      if (!bb) continue;
-      const dx = Math.abs(a.x - b.x);
-      const dy = Math.abs(a.y - b.y);
-      const sumW = (ba.widthPct + bb.widthPct) / 2;
-      const sumH = (ba.heightPct + bb.heightPct) / 2;
-      if (dx < sumW && dy < sumH) {
-        if (dx / sumW >= dy / sumH && dx > 0.25) {
-          const target = Math.max(3.6, Math.round(dx * 0.9 * 100) / 100);
-          ba.widthPct = Math.min(ba.widthPct, target);
-          bb.widthPct = Math.min(bb.widthPct, target);
-        } else if (dy > 0.25) {
-          const target = Math.max(5.5, Math.round(dy * 0.86 * 100) / 100);
-          ba.heightPct = Math.min(ba.heightPct, target);
-          bb.heightPct = Math.min(bb.heightPct, target);
+        if (dxPx < minCenterDist && dyPx < minCenterDist) {
+          if (dxPct >= dyPct && dxPct > 0.25) {
+            const neededW = Math.min(2200, Math.ceil((minCenterDist * 100) / dxPct));
+            if (neededW > widthPx) {
+              widthPx = neededW;
+              changed = true;
+            }
+          } else if (dyPct > 0.25) {
+            const neededH = Math.min(1400, Math.ceil((minCenterDist * 100) / dyPct));
+            if (neededH > heightPx) {
+              heightPx = neededH;
+              changed = true;
+            }
+          }
         }
       }
     }
+    if (!changed) break;
   }
 
-  return result;
+  return { widthPx, heightPx, tilePx };
 }
 
 export function formatMa2IdRange(ids: number[]): string {

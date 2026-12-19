@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildMa2FixtureSelectionCommand,
-  computeLayoutTileBounds,
+  computeUniformLayoutStage,
   createDefaultShowfileData,
   createEmptyPositionPresets,
   createEmptyShowfileData,
@@ -128,7 +128,7 @@ test("showfile-store", async (t) => {
     assert.equal(emptyShow.layouts[0].fixtures.length, 0);
   });
 
-  await t.test("computes non-overlapping tile bounds for tightly spaced MA2 fixture rows", () => {
+  await t.test("computes uniform square tile stage dimensions to prevent overlaps", () => {
     const denseRow = Array.from({ length: 8 }, (_, i) => ({
       id: 4001 + i,
       x: 52 + i * 5.2,
@@ -140,17 +140,14 @@ test("showfile-store", async (t) => {
       y: 65,
     }));
     const all = [...denseRow, ...secondRow];
-    const bounds = computeLayoutTileBounds(all);
+    const stage = computeUniformLayoutStage(all);
 
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
-        const a = all[i];
-        const b = all[j];
-        const ba = bounds.get(a.id);
-        const bb = bounds.get(b.id);
-        assert.ok(ba && bb);
-        const overlapX = Math.abs(a.x - b.x) < (ba.widthPct + bb.widthPct) / 2;
-        const overlapY = Math.abs(a.y - b.y) < (ba.heightPct + bb.heightPct) / 2;
+        const dxPx = (Math.abs(all[i].x - all[j].x) / 100) * stage.widthPx;
+        const dyPx = (Math.abs(all[i].y - all[j].y) / 100) * stage.heightPx;
+        const overlapX = dxPx < stage.tilePx;
+        const overlapY = dyPx < stage.tilePx;
         assert.equal(overlapX && overlapY, false);
       }
     }

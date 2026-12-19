@@ -3,7 +3,7 @@ import { Ma2KeyButton, type Ma2PageId } from "@/components/virtual-console/ma2-w
 import type { Ma2ConsoleController } from "@/components/virtual-console/ma2-pages";
 import {
   buildMa2FixtureSelectionCommand,
-  computeLayoutTileBounds,
+  computeUniformLayoutStage,
   type RigFixture,
   type ShowfileData,
 } from "@/lib/showfile-store";
@@ -53,7 +53,8 @@ export function Ma2LayoutViewPage({
     showfile.layouts[activeLayoutIdx] ?? showfile.layouts[0];
   const fixtures = activeLayout?.fixtures ?? [];
   const selectedSet = new Set(selectedFixtureIds);
-  const tileBoundsMap = computeLayoutTileBounds(fixtures);
+  const layoutStage = computeUniformLayoutStage(fixtures);
+  const tilePx = Math.round(layoutStage.tilePx * Math.min(1.5, layoutZoom));
 
   const sendFixtureSelection = (nextIds: number[], labelPrefix = "Select") => {
     const unique = Array.from(new Set(nextIds)).sort((a, b) => a - b);
@@ -332,8 +333,10 @@ export function Ma2LayoutViewPage({
         style={{
           width: `${Math.round(layoutZoom * 100)}%`,
           height: `${Math.round(layoutZoom * 100)}%`,
+          minWidth: `${Math.round(layoutStage.widthPx * layoutZoom)}px`,
+          minHeight: `${Math.round(layoutStage.heightPx * layoutZoom)}px`,
         }}
-        className="touch-none select-none relative min-h-[380px] min-w-[840px] md:min-w-0 md:min-h-[340px] bg-[#050507]"
+        className="touch-none select-none relative bg-[#050507]"
       >
         {/* Stage Orientation Guides */}
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center text-[10px] tracking-[0.25em] text-neutral-500">
@@ -358,13 +361,9 @@ export function Ma2LayoutViewPage({
           />
         ) : null}
 
-        {/* Visual Fixture Nodes (auto-sized from neighbor spacing to prevent overlaps) */}
+        {/* Visual Fixture Nodes (uniform identical squares at exact MA2 positions) */}
         {fixtures.map((fix) => {
           const isSelected = selectedSet.has(fix.id);
-          const bounds = tileBoundsMap.get(fix.id) ?? {
-            widthPct: 8,
-            heightPct: 9,
-          };
           return (
             <button
               key={fix.id}
@@ -393,16 +392,16 @@ export function Ma2LayoutViewPage({
               style={{
                 left: `${fix.x}%`,
                 top: `${fix.y}%`,
-                width: `${bounds.widthPct}%`,
-                height: `${bounds.heightPct}%`,
+                width: `${tilePx}px`,
+                height: `${tilePx}px`,
               }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[5px] border px-1 py-0.5 transition-transform ${
+              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[5px] border p-1 transition-transform ${
                 isSelected
-                  ? "z-20 scale-[1.03] border-[#fde047] bg-[#573806] text-[#fde047] shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                  ? "z-20 scale-[1.04] border-[#fde047] bg-[#573806] text-[#fde047] shadow-[0_0_12px_rgba(245,158,11,0.45)]"
                   : "z-10 border-[#9A6414] bg-[#0e0e0e] text-[#f59e0b] hover:bg-[#1a160c]"
               } ${editRigMode ? "cursor-move border-[#2563eb]" : "cursor-pointer"}`}
             >
-              <span className="flex max-w-full items-center gap-1 truncate font-mono text-[clamp(8px,0.72vw,10px)] leading-none opacity-80">
+              <span className="flex max-w-full items-center gap-1 truncate font-mono text-[9px] leading-none opacity-80">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full border ${
                     isSelected
@@ -412,7 +411,7 @@ export function Ma2LayoutViewPage({
                 />
                 {fix.kind === "channel" ? `Ch ${fix.id}` : `#${fix.id}`}
               </span>
-              <span className="w-full text-center text-[clamp(8.5px,0.88vw,13px)] font-bold leading-[1.08] line-clamp-2 break-words">
+              <span className="w-full text-center text-[11px] font-bold leading-[1.08] line-clamp-2 break-words">
                 {fix.name}
               </span>
             </button>
