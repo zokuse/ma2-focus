@@ -316,6 +316,8 @@ export function Ma2FullSurface({
       const fetchedLayouts = (data.layouts ?? []) as Array<{
         id: number;
         name: string;
+        aspectRatio?: number;
+        fixtures?: RigFixture[];
       }>;
       const activePages = (data.activePages ?? {}) as {
         faderPage?: number;
@@ -351,31 +353,49 @@ export function Ma2FullSurface({
           (prev.layouts[0]?.fixtures ?? []).map((f) => [f.id, f]),
         );
 
-        let syncedFixtures: RigFixture[];
-        if (fetchedFixtures.length > 0) {
-          // XML-exported Layout/Patch fixtures already include exact coordinates & names
-          syncedFixtures = fetchedFixtures;
-        } else if (textFixtures.length > 0) {
-          syncedFixtures = textFixtures.map((ff, idx) => {
-            const existing = existingPositions.get(ff.id);
-            const col = idx % 8;
-            const row = Math.floor(idx / 8);
-            return {
-              id: ff.id,
-              name: ff.name,
-              x: existing?.x ?? 12 + col * 10.5,
-              y: existing?.y ?? 18 + row * 15,
-              color: existing?.color ?? "#f59e0b",
-            };
-          });
-        } else {
-          syncedFixtures = prev.layouts[0]?.fixtures ?? [];
-        }
+        const layoutsWithFixtures = fetchedLayouts.filter(
+          (l) => Array.isArray(l.fixtures),
+        );
 
-        return {
-          source: "telnet",
-          syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
-          layouts: [
+        let nextLayouts: ShowfileData["layouts"];
+        if (layoutsWithFixtures.length > 0) {
+          nextLayouts = layoutsWithFixtures.map((l) => ({
+            id: l.id,
+            name: l.name,
+            aspectRatio: l.aspectRatio,
+            fixtures: l.fixtures ?? [],
+          }));
+          // Put the first non-empty layout first if Layout 1 is empty so operator sees fixtures immediately
+          if (
+            nextLayouts[0]?.fixtures.length === 0 &&
+            nextLayouts.some((l) => l.fixtures.length > 0)
+          ) {
+            const nonEmptyIdx = nextLayouts.findIndex((l) => l.fixtures.length > 0);
+            const [firstPopulated] = nextLayouts.splice(nonEmptyIdx, 1);
+            nextLayouts.unshift(firstPopulated);
+          }
+        } else {
+          let syncedFixtures: RigFixture[];
+          if (fetchedFixtures.length > 0) {
+            syncedFixtures = fetchedFixtures;
+          } else if (textFixtures.length > 0) {
+            syncedFixtures = textFixtures.map((ff, idx) => {
+              const existing = existingPositions.get(ff.id);
+              const col = idx % 8;
+              const row = Math.floor(idx / 8);
+              return {
+                id: ff.id,
+                name: ff.name,
+                x: existing?.x ?? 12 + col * 10.5,
+                y: existing?.y ?? 18 + row * 15,
+                color: existing?.color ?? "#f59e0b",
+              };
+            });
+          } else {
+            syncedFixtures = prev.layouts[0]?.fixtures ?? [];
+          }
+
+          nextLayouts = [
             {
               id: fetchedLayouts[0]?.id ?? prev.layouts[0]?.id ?? 1,
               name:
@@ -384,8 +404,13 @@ export function Ma2FullSurface({
                 "Synced Showfile Rig",
               fixtures: syncedFixtures,
             },
-            ...prev.layouts.slice(1),
-          ],
+          ];
+        }
+
+        return {
+          source: "telnet",
+          syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+          layouts: nextLayouts,
           groups: nextGroups,
           positionPresets: nextPresets,
         };
@@ -418,6 +443,7 @@ export function Ma2FullSurface({
                 {
                   id: 1,
                   name: parsed.layoutName ?? file.name.replace(/\.xml$/i, ""),
+                  aspectRatio: parsed.aspectRatio,
                   fixtures: parsed.fixtures,
                 },
                 ...prev.layouts.filter((l) => l.id !== 1),

@@ -49,11 +49,19 @@ export function Ma2LayoutViewPage({
   const dragFixtureIdRef = useRef<number | null>(null);
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  const activeLayout =
-    showfile.layouts[activeLayoutIdx] ?? showfile.layouts[0];
+  const safeLayoutIdx = Math.min(
+    activeLayoutIdx,
+    Math.max(0, showfile.layouts.length - 1),
+  );
+  const activeLayout = showfile.layouts[safeLayoutIdx] ?? showfile.layouts[0];
   const fixtures = activeLayout?.fixtures ?? [];
   const selectedSet = new Set(selectedFixtureIds);
-  const layoutStage = computeUniformLayoutStage(fixtures);
+  const layoutStage = computeUniformLayoutStage(
+    fixtures,
+    56,
+    6,
+    activeLayout?.aspectRatio,
+  );
   const tilePx = Math.round(layoutStage.tilePx * Math.min(1.5, layoutZoom));
 
   const sendFixtureSelection = (nextIds: number[], labelPrefix = "Select") => {
@@ -107,15 +115,15 @@ export function Ma2LayoutViewPage({
         <div
           className={`grid gap-1 ${
             showfile.layouts.length > 1
-              ? "col-span-2 grid-cols-2"
+              ? "col-span-2 grid-flow-col auto-cols-fr"
               : "col-span-1 grid-cols-1"
           }`}
         >
           {showfile.layouts.map((lay, idx) => (
             <Ma2KeyButton
               key={lay.id}
-              label={lay.name === "1" ? "Layout 1" : lay.name}
-              variant={idx === activeLayoutIdx ? "yellowTab" : "olive"}
+              label={lay.name === String(lay.id) ? `Layout ${lay.id}` : lay.name}
+              variant={idx === safeLayoutIdx ? "yellowTab" : "olive"}
               onPress={() => setActiveLayoutIdx(idx)}
               className="min-h-[46px] md:h-full"
             />

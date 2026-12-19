@@ -24,9 +24,22 @@ export function computeUniformLayoutStage(
   fixtures: Pick<RigFixture, "id" | "x" | "y">[],
   baseTilePx = 56,
   minGapPx = 6,
+  aspectRatio?: number,
 ): UniformLayoutStage {
-  let widthPx = 960;
+  const safeAspect =
+    aspectRatio && Number.isFinite(aspectRatio)
+      ? Math.max(0.55, Math.min(2.8, aspectRatio))
+      : null;
+
   let heightPx = 520;
+  // Usable canvas spans are 90% width (5..95) and 84% height (8..92)
+  let widthPx = safeAspect
+    ? Math.max(920, Math.min(2200, Math.round((heightPx * 0.84 * safeAspect) / 0.9)))
+    : 960;
+  if (safeAspect && widthPx < 920) {
+    widthPx = 920;
+  }
+
   const tilePx = baseTilePx;
   const minCenterDist = tilePx + minGapPx;
 
@@ -45,12 +58,20 @@ export function computeUniformLayoutStage(
           if (dxPct >= dyPct && dxPct > 0.25) {
             const neededW = Math.min(2200, Math.ceil((minCenterDist * 100) / dxPct));
             if (neededW > widthPx) {
+              if (safeAspect) {
+                const ratio = neededW / widthPx;
+                heightPx = Math.min(1600, Math.ceil(heightPx * ratio));
+              }
               widthPx = neededW;
               changed = true;
             }
           } else if (dyPct > 0.25) {
-            const neededH = Math.min(1400, Math.ceil((minCenterDist * 100) / dyPct));
+            const neededH = Math.min(1600, Math.ceil((minCenterDist * 100) / dyPct));
             if (neededH > heightPx) {
+              if (safeAspect) {
+                const ratio = neededH / heightPx;
+                widthPx = Math.min(2200, Math.ceil(widthPx * ratio));
+              }
               heightPx = neededH;
               changed = true;
             }
@@ -129,6 +150,7 @@ export function buildMa2FixtureSelectionCommand(
 export interface ShowLayoutDef {
   id: number;
   name: string;
+  aspectRatio?: number;
   fixtures: RigFixture[];
 }
 
@@ -337,8 +359,9 @@ function getAttr(attrs: string, name: string): string | null {
  */
 export function parseMa2XmlExport(xmlText: string): {
   layoutName?: string;
+  aspectRatio?: number;
   fixtures: RigFixture[];
-  patchNames: Map<number, { name: string; layer?: string; fixtureType?: string }>;
+  patchNames: Map<number, { name: string; kind: "fixture" | "channel"; layer?: string; fixtureType?: string }>;
   presets: Array<{ id: number; name: string }>;
   groups: Array<{ id: number; name: string }>;
 } {
@@ -470,8 +493,9 @@ export function parseMa2XmlExport(xmlText: string): {
     }
   }
 
-  // Normalize Layout X/Y coords into 8..92 stage percentage
+  // Normalize Layout X/Y coords into stage percentage (5..95 width, 8..92 height)
   const normalizedFixtures: RigFixture[] = [];
+  let aspectRatio: number | undefined;
   if (rawLayoutFixtures.length > 0) {
     const xs = rawLayoutFixtures.map((f) => f.x);
     const ys = rawLayoutFixtures.map((f) => f.y);
@@ -479,22 +503,20 @@ export function parseMa2XmlExport(xmlText: string): {
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
-    const spanX = maxX - minX || 1;
-    const spanY = maxY - minY || 1;
-    const seen = new Set<number>();
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    if (spanX > 0.001 && spanY > 0.001) {
+      aspectRatio = Math.round((spanX / spanY) * 1000) / 1000;
+    }
+    const seen = new Set<string>();
 
     for (const f of rawLayoutFixtures) {
-      if (seen.has(f.id)) continue;
-      seen.add(f.id);
+      const dedupeKey = `${f.kind}:${f.id}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
       const patchMeta = patchNames.get(f.id);
-      const nx =
-        rawLayoutFixtures.length === 1
-          ? 50
-          : 5 + ((f.x - minX) / spanX) * 90;
-      const ny =
-        rawLayoutFixtures.length === 1
-          ? 50
-          : 8 + ((maxY - f.y) / spanY) * 84;
+      const nx = spanX <= 0.001 ? 50 : 5 + ((f.x - minX) / spanX) * 90;
+      const ny = spanY <= 0.001 ? 50 : 8 + ((maxY - f.y) / spanY) * 84;
       normalizedFixtures.push({
         id: f.id,
         kind: patchMeta?.kind ?? f.kind,
@@ -532,6 +554,7 @@ export function parseMa2XmlExport(xmlText: string): {
 
   return {
     layoutName,
+    aspectRatio,
     fixtures: normalizedFixtures,
     patchNames,
     presets,

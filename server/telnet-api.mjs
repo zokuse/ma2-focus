@@ -167,41 +167,118 @@ export async function handleTelnetApi(req, res) {
       const layoutDir = path.join(ma2Dir, "importexport");
       const patchDir = path.join(ma2Dir, "fixture_layers");
 
-      let layoutXml = null;
       let patchXml = null;
       let presetsXml = null;
       let groupsXml = null;
+      let usedXmlExport = false;
 
-      // 1. Export Layout 1 XML + Patch XML + Preset/Group XML when running on local onPC / ProgramData
+      // Always inspect existing layouts first so Layout 2..N are discovered & named accurately
+      const layRes = await execTelnetCommand("List Layout 1 Thru 32", 2500);
+      const listedLayouts = parseMa2ListLines(
+        "layout",
+        layRes.rawOutput ?? layRes.replyLine,
+      );
+      const targetLayouts =
+        listedLayouts.length > 0
+          ? listedLayouts.slice(0, 8)
+          : [{ id: 1, name: "Layout 1" }];
+
+      const exportedLayouts = [];
+
+      // 1. Export Patch XML + ALL Layout XMLs + Preset/Group XML when running on local onPC / ProgramData
       if (fs.existsSync(ma2Dir)) {
-        const expLayoutRes = await execTelnetCommand(
-          'Export Layout 1 "vma2_temp_layout" /noconfirm',
-          6000,
-        );
-        if (expLayoutRes.ok) {
-          layoutXml = await waitForAndConsumeXml(
-            path.join(layoutDir, "vma2_temp_layout.xml"),
-            2500,
-          );
-        }
-
         await execTelnetCommand("CD Root", 1500);
         await execTelnetCommand("CD EditSetup", 1500);
         const layerCd = await execTelnetCommand("CD Layers", 1500);
         if (layerCd.ok && !layerCd.errorMessage) {
           const expPatch = await execTelnetCommand(
             'Export 1 Thru 256 "vma2_temp_patch" /noconfirm',
-            8000,
+            12000,
           );
           await execTelnetCommand("CD Root", 1500);
           if (expPatch.ok) {
             patchXml = await waitForAndConsumeXml(
               path.join(patchDir, "vma2_temp_patch.xml"),
-              3000,
+              4000,
             );
+            if (patchXml) usedXmlExport = true;
           }
         } else {
           await execTelnetCommand("CD Root", 1500);
+        }
+
+        const parsedPatch = patchXml ? parseMa2XmlExport(patchXml) : null;
+
+        for (const lay of targetLayouts) {
+          const fileBase = `vma2_temp_layout_${lay.id}`;
+          const expLayoutRes = await execTelnetCommand(
+            `Export Layout ${lay.id} "${fileBase}" /noconfirm`,
+            6000,
+          );
+          if (!expLayoutRes.ok) continue;
+          const layoutXml = await waitForAndConsumeXml(
+            path.join(layoutDir, `${fileBase}.xml`),
+            3000,
+          );
+          if (!layoutXml) continue;
+          usedXmlExport = true;
+
+          const parsedLayout = parseMa2XmlExport(layoutXml);
+          let layFixtures = parsedLayout.fixtures ?? [];
+          if (
+            layFixtures.length > 0 &&
+            parsedPatch &&
+            parsedPatch.patchNames.size > 0
+          ) {
+            layFixtures = layFixtures.map((f) => {
+              const meta = parsedPatch.patchNames.get(f.id);
+              return meta
+                ? {
+                    ...f,
+                    kind: meta.kind ?? f.kind,
+                    name: meta.name,
+                    layer: meta.layer,
+                    fixtureType: meta.fixtureType,
+                  }
+                : f;
+            });
+          }
+
+          const xmlName = parsedLayout.layoutName?.trim();
+          const listName = lay.name?.trim();
+          const resolvedName =
+            xmlName && xmlName !== String(lay.id)
+              ? xmlName
+              : listName && listName !== String(lay.id)
+                ? listName
+                : xmlName || listName || `Layout ${lay.id}`;
+
+          exportedLayouts.push({
+            id: lay.id,
+            name: resolvedName,
+            aspectRatio: parsedLayout.aspectRatio,
+            fixtures: layFixtures,
+          });
+        }
+
+        // Fallback if Layout XML had 0 subfixtures anywhere, generate grid from Patch XML
+        if (
+          exportedLayouts.every((l) => l.fixtures.length === 0) &&
+          parsedPatch &&
+          parsedPatch.fixtures.length > 0
+        ) {
+          if (exportedLayouts.length > 0) {
+            exportedLayouts[0] = {
+              ...exportedLayouts[0],
+              fixtures: parsedPatch.fixtures,
+            };
+          } else {
+            exportedLayouts.push({
+              id: 1,
+              name: "Patch Rig",
+              fixtures: parsedPatch.fixtures,
+            });
+          }
         }
 
         const expPre = await execTelnetCommand(
@@ -227,34 +304,19 @@ export async function handleTelnetApi(req, res) {
         }
       }
 
-      const parsedLayout = layoutXml ? parseMa2XmlExport(layoutXml) : null;
-      const parsedPatch = patchXml ? parseMa2XmlExport(patchXml) : null;
       const parsedPresetsXml = presetsXml ? parseMa2XmlExport(presetsXml) : null;
       const parsedGroupsXml = groupsXml ? parseMa2XmlExport(groupsXml) : null;
 
-      // Merge Patch fixture names into Layout XY fixtures
-      let fixtures = parsedLayout?.fixtures ?? parsedPatch?.fixtures ?? [];
-      if (fixtures.length > 0 && parsedPatch && parsedPatch.patchNames.size > 0) {
-        fixtures = fixtures.map((f) => {
-          const meta = parsedPatch.patchNames.get(f.id);
-          return meta
-            ? {
-                ...f,
-                name: meta.name,
-                layer: meta.layer,
-                fixtureType: meta.fixtureType,
-              }
-            : f;
-        });
-      }
+      const primaryLayout =
+        exportedLayouts.find((l) => l.fixtures.length > 0) ?? exportedLayouts[0];
+      const fixtures = primaryLayout?.fixtures ?? [];
 
       // 2. Fallback to Telnet `List` over LAN when local XML export isn't accessible
       let textFixtures = [];
       let groups = parsedGroupsXml?.groups ?? [];
       let presets = parsedPresetsXml?.presets ?? [];
-      let layouts = parsedLayout?.layoutName
-        ? [{ id: 1, name: parsedLayout.layoutName }]
-        : [];
+      const layouts =
+        exportedLayouts.length > 0 ? exportedLayouts : listedLayouts;
 
       if (fixtures.length === 0) {
         const fixRes = await execTelnetCommand("List Fixture 1 Thru 300", 2500);
@@ -277,13 +339,6 @@ export async function handleTelnetApi(req, res) {
           preRes.rawOutput ?? preRes.replyLine,
         );
       }
-      if (layouts.length === 0) {
-        const layRes = await execTelnetCommand("List Layout 1 Thru 20", 2000);
-        layouts = parseMa2ListLines(
-          "layout",
-          layRes.rawOutput ?? layRes.replyLine,
-        );
-      }
 
       const varRes = await execTelnetCommand("ListVar", 2000);
       const activePages = parseListVarPages(
@@ -292,7 +347,7 @@ export async function handleTelnetApi(req, res) {
 
       sendJson(res, 200, {
         ok: true,
-        syncMode: layoutXml || patchXml ? "xml-export" : "telnet-list",
+        syncMode: usedXmlExport ? "xml-export" : "telnet-list",
         fixtures,
         textFixtures,
         groups,

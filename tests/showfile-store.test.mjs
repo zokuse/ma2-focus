@@ -71,6 +71,7 @@ test("showfile-store", async (t) => {
     `;
     const parsed = parseMa2XmlExport(xml);
     assert.equal(parsed.layoutName, "Festival Stage");
+    assert.equal(parsed.aspectRatio, 2);
     assert.equal(parsed.fixtures.length, 2);
     assert.equal(parsed.fixtures[0].id, 101);
     assert.equal(parsed.fixtures[0].name, "Pointe L1");
@@ -80,6 +81,21 @@ test("showfile-store", async (t) => {
     assert.ok(parsed.fixtures[0].y < parsed.fixtures[1].y);
     assert.deepEqual(parsed.presets, [{ id: 1, name: "Center X" }]);
     assert.deepEqual(parsed.groups, [{ id: 1, name: "Front Spots" }]);
+
+    // Single-row layout should center vertically at y=50 rather than pinning to top edge
+    const singleRowXml = `
+      <MA>
+        <LayoutData index="0" name="Truss">
+          <SubFixtures>
+            <LayoutSubFix center_x="-4" center_y="3"><Subfixture fix_id="1" /></LayoutSubFix>
+            <LayoutSubFix center_x="4" center_y="3"><Subfixture fix_id="2" /></LayoutSubFix>
+          </SubFixtures>
+        </LayoutData>
+      </MA>
+    `;
+    const singleRow = parseMa2XmlExport(singleRowXml);
+    assert.equal(singleRow.fixtures[0].y, 50);
+    assert.equal(singleRow.fixtures[1].y, 50);
   });
 
   await t.test("builds grandMA2 Fixture/Channel selection commands without semicolons", () => {
