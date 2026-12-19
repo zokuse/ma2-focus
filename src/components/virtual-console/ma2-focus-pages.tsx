@@ -456,7 +456,7 @@ export function Ma2LayoutViewPage({
           className="min-h-[46px] md:h-full"
           onPress={() => {
             onSetSelectedFixtureIds([]);
-            ctrl.onImmediateCommand("Clear", "ClearAll");
+            ctrl.onImmediateCommand("Clear", "Clear");
           }}
         />
         <Ma2KeyButton

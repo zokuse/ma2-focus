@@ -205,6 +205,11 @@ export async function connectTelnet(
     });
 
     socket.on("close", () => {
+      if (!connectResolved) {
+        failConnect(
+          `Koneksi Telnet ke ${host}:${port} ditutup sebelum handshake selesai.`,
+        );
+      }
       if (session.socket === socket) {
         session.socket = null;
         if (session.state === "connected") {

@@ -79,15 +79,64 @@ const PRESET_TYPES = [
   "SHAPERS",
 ] as const;
 
-const PRESET_ENCODER_ATTRS: Record<string, [string, string, string, string]> = {
-  DIMMER: ["Dim", "Dim2", "Shutter", "Strobe"],
-  POSITION: ["Pan", "Tilt", "PanFine", "TiltFine"],
-  GOBO: ["Gobo1", "Gobo1Pos", "Gobo2", "Gobo2Pos"],
-  COLOR: ["ColorRGB1", "ColorRGB2", "ColorRGB3", "CTO"],
-  BEAM: ["Iris", "Frost", "Prism1", "Prism1Pos"],
-  FOCUS: ["Zoom", "Focus", "ZoomFine", "FocusFine"],
-  CONTROL: ["Control", "Reset", "Lamp", "Speed"],
-  SHAPERS: ["Blade1A", "Blade1B", "Blade2A", "Blade2B"],
+interface EncoderSlotDef {
+  display: string;
+  attr: string;
+  scale?: number;
+}
+
+const PRESET_ENCODER_ATTRS: Record<
+  string,
+  [EncoderSlotDef, EncoderSlotDef, EncoderSlotDef, EncoderSlotDef]
+> = {
+  DIMMER: [
+    { display: "Dim", attr: "Dim" },
+    { display: "Dim2", attr: "Dim2" },
+    { display: "Shutter", attr: "Shutter" },
+    { display: "Strobe", attr: "Strobe" },
+  ],
+  POSITION: [
+    { display: "Pan", attr: "Pan" },
+    { display: "Tilt", attr: "Tilt" },
+    { display: "Pan Fine", attr: "Pan", scale: 0.25 },
+    { display: "Tilt Fine", attr: "Tilt", scale: 0.25 },
+  ],
+  GOBO: [
+    { display: "Gobo1", attr: "Gobo1" },
+    { display: "Gobo1Pos", attr: "Gobo1Pos" },
+    { display: "Gobo2", attr: "Gobo2" },
+    { display: "Gobo2Pos", attr: "Gobo2Pos" },
+  ],
+  COLOR: [
+    { display: "ColorRGB1", attr: "ColorRGB1" },
+    { display: "ColorRGB2", attr: "ColorRGB2" },
+    { display: "ColorRGB3", attr: "ColorRGB3" },
+    { display: "CTO", attr: "CTO" },
+  ],
+  BEAM: [
+    { display: "Iris", attr: "Iris" },
+    { display: "Frost", attr: "Frost" },
+    { display: "Prism1", attr: "Prism1" },
+    { display: "Prism1Pos", attr: "Prism1Pos" },
+  ],
+  FOCUS: [
+    { display: "Zoom", attr: "Zoom" },
+    { display: "Focus", attr: "Focus" },
+    { display: "Zoom Fine", attr: "Zoom", scale: 0.25 },
+    { display: "Focus Fine", attr: "Focus", scale: 0.25 },
+  ],
+  CONTROL: [
+    { display: "Control", attr: "Control" },
+    { display: "Reset", attr: "Reset" },
+    { display: "Lamp", attr: "Lamp" },
+    { display: "Speed", attr: "Speed" },
+  ],
+  SHAPERS: [
+    { display: "Blade1A", attr: "Blade1A" },
+    { display: "Blade1B", attr: "Blade1B" },
+    { display: "Blade2A", attr: "Blade2A" },
+    { display: "Blade2B", attr: "Blade2B" },
+  ],
 };
 
 export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
@@ -280,7 +329,11 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             active={activeToggles["prvw"]}
             locked={locked}
             onPress={() =>
-              ctrl.onImmediateCommand("Preview", "PreviewExecutor", "prvw")
+              ctrl.onImmediateCommand(
+                "Preview",
+                activeToggles["prvw"] ? "PreviewEdit Off" : "PreviewEdit On",
+                "prvw",
+              )
             }
           />
           <div />
@@ -499,6 +552,12 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             <div className="flex flex-1 w-full items-center justify-center p-0.5">
               <Ma2RotaryEncoder
                 label="DIM"
+                subLabel={
+                  ctrl.attrOffsets?.Dim !== undefined &&
+                  Math.abs(ctrl.attrOffsets.Dim) >= 0.1
+                    ? `${ctrl.attrOffsets.Dim > 0 ? "+" : ""}${ctrl.attrOffsets.Dim.toFixed(1)}`
+                    : undefined
+                }
                 value={encoderValues["dim"] ?? 0.5}
                 precision={ctrl.precision}
                 locked={locked}
@@ -578,7 +637,7 @@ export function Ma2MainPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               <Ma2KeyButton
                 label="Clear"
                 locked={locked}
-                onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")}
+                onPress={() => ctrl.onImmediateCommand("Clear", "Clear")}
               />
             </div>
             <Ma2KeyButton
@@ -746,13 +805,13 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       {/* 4 Giant Rotary Encoders 1..4 */}
       <div className="grid md:h-[38%] grid-cols-2 md:grid-cols-4 items-center gap-3 px-2 md:px-4 py-1">
         {[0, 1, 2, 3].map((idx) => {
-          const attr = attrs[idx];
+          const slot = attrs[idx];
           const key = `enc-${idx + 1}`;
-          const offsetVal = ctrl.attrOffsets?.[attr];
+          const offsetVal = ctrl.attrOffsets?.[slot.attr];
           const readout =
             offsetVal !== undefined && Math.abs(offsetVal) >= 0.1
-              ? `${attr} (${offsetVal > 0 ? "+" : ""}${offsetVal.toFixed(1)})`
-              : attr;
+              ? `${slot.display} (${offsetVal > 0 ? "+" : ""}${offsetVal.toFixed(1)})`
+              : slot.display;
           return (
             <div key={key} className="flex h-[135px] md:h-full items-center justify-center">
               <Ma2RotaryEncoder
@@ -763,7 +822,13 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 locked={locked}
                 className="h-full max-h-[210px]"
                 onStep={(d, next) =>
-                  ctrl.onEncoderStep(key, `Encoder ${idx + 1} (${attr})`, attr, d, next)
+                  ctrl.onEncoderStep(
+                    key,
+                    `Encoder ${idx + 1} (${slot.display})`,
+                    slot.attr,
+                    d * (slot.scale ?? 1),
+                    next,
+                  )
                 }
               />
             </div>
@@ -815,7 +880,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           label="Clear"
           locked={locked}
           className="min-h-[40px] md:min-h-0"
-          onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")}
+          onPress={() => ctrl.onImmediateCommand("Clear", "Clear")}
         />
         <Ma2KeyButton
           label="Store"
@@ -970,8 +1035,14 @@ export function Ma2ExecFadersPage({
                   className="min-h-[42px] md:min-h-0"
                   onPress={() =>
                     ctrl.onImmediateCommand(
-                      `Flash Exec ${targetPage}.${n}`,
-                      `Flash Executor ${targetPage}.${n}`,
+                      `Flash On Exec ${targetPage}.${n}`,
+                      `Flash On Executor ${targetPage}.${n}`,
+                    )
+                  }
+                  onRelease={() =>
+                    ctrl.onImmediateCommand(
+                      `Flash Off Exec ${targetPage}.${n}`,
+                      `Flash Off Executor ${targetPage}.${n}`,
                     )
                   }
                 />
@@ -1125,7 +1196,7 @@ export function Ma2ActionsButtonsPage({ ctrl }: { ctrl: Ma2ConsoleController }) 
         <Ma2KeyButton label="Chpg-" locked={locked} onPress={() => ctrl.onChangeChannelPage(-1)} />
         <Ma2KeyButton label="Go +" locked={locked} onPress={() => ctrl.onImmediateCommand("Go +", "Go")} />
         <Ma2KeyButton label="Please" locked={locked} onPress={ctrl.onExecuteBuffer} />
-        <Ma2KeyButton label="Clear" locked={locked} onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")} />
+        <Ma2KeyButton label="Clear" locked={locked} onPress={() => ctrl.onImmediateCommand("Clear", "Clear")} />
         <Ma2KeyButton label="Update" locked={locked} onPress={() => ctrl.onTokenKey("Update")} />
         <Ma2KeyButton
           label="Esc"
@@ -1366,7 +1437,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               label="Clear"
               locked={locked}
               className="min-h-[44px] md:min-h-0"
-              onPress={() => ctrl.onImmediateCommand("Clear", "ClearAll")}
+              onPress={() => ctrl.onImmediateCommand("Clear", "Clear")}
             />
           </div>
 

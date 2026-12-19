@@ -235,13 +235,23 @@ export function Ma2FullSurface({
           [toggleKey]: !prev[toggleKey],
         }));
       }
+      if (cmd === "ClearAll") {
+        setSelectedFixtureIds([]);
+        setAttrOffsets({});
+      } else if (cmd === "Clear") {
+        if (selectedFixtureIds.length > 0) {
+          setSelectedFixtureIds([]);
+        } else {
+          setAttrOffsets({});
+        }
+      }
       dispatchRef.current({
         nodeId: toggleKey ?? `btn-${name}`,
         controlName: name,
         telnetCommand: cmd,
       });
     },
-    [],
+    [selectedFixtureIds.length],
   );
 
   const scheduleThrottled = useCallback(
@@ -581,14 +591,14 @@ export function Ma2FullSurface({
       const deltaTiltDeg = signedDy * 90;
 
       setPanTilt((prev) => {
-        const nextPan = Math.max(-1, Math.min(1, prev.pan + dxNorm));
-        const nextTilt = Math.max(-1, Math.min(1, prev.tilt + dyNorm));
+        const nextPan = Math.max(-1, Math.min(1, prev.pan + signedDx));
+        const nextTilt = Math.max(-1, Math.min(1, prev.tilt + signedDy));
         return { ...prev, pan: nextPan, tilt: nextTilt };
       });
       setEncoderValues((prev) => ({
         ...prev,
-        pan: (((prev.pan ?? 0.5) + dxNorm / 2) % 1 + 1) % 1,
-        tilt: (((prev.tilt ?? 0.5) + dyNorm / 2) % 1 + 1) % 1,
+        pan: (((prev.pan ?? 0.5) + signedDx / 2) % 1 + 1) % 1,
+        tilt: (((prev.tilt ?? 0.5) + signedDy / 2) % 1 + 1) % 1,
       }));
 
       if (Math.abs(deltaPanDeg) >= 0.05) {

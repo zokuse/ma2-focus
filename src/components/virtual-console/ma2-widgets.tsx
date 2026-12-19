@@ -284,6 +284,7 @@ export function Ma2RotaryEncoder({
   const wheelRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
   const prevAngleRef = useRef<number | null>(null);
+  const [isTurning, setIsTurning] = useState(false);
   const valueRef = useRef(value);
   useEffect(() => {
     valueRef.current = value;
@@ -309,6 +310,7 @@ export function Ma2RotaryEncoder({
       e.preventDefault();
       const deltaNorm = -Math.sign(e.deltaY) * 0.02 * scaleRef.current;
       const nextVal = ((valueRef.current + deltaNorm) % 1 + 1) % 1;
+      valueRef.current = nextVal;
       onStepRef.current(deltaNorm, nextVal);
     };
     el.addEventListener("wheel", handleWheel, { passive: false });
@@ -337,6 +339,7 @@ export function Ma2RotaryEncoder({
           rect.top + rect.height / 2,
         );
         pointerIdRef.current = e.pointerId;
+        setIsTurning(true);
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }}
       onPointerMove={(e) => {
@@ -354,9 +357,11 @@ export function Ma2RotaryEncoder({
             nextAngleRad: curAngle,
             fine: false,
           });
-          const deltaNorm = baseDeltaNorm * scale;
-          if (Math.abs(deltaNorm) > 0.002) {
+          // Gate only raw angle noise before precision scaling so Fine/Ultra stays responsive
+          if (Math.abs(baseDeltaNorm) > 0.0004) {
+            const deltaNorm = baseDeltaNorm * scale;
             const nextVal = ((valueRef.current + deltaNorm) % 1 + 1) % 1;
+            valueRef.current = nextVal;
             onStep(deltaNorm, nextVal);
           }
         }
@@ -366,11 +371,13 @@ export function Ma2RotaryEncoder({
         if (pointerIdRef.current !== e.pointerId) return;
         pointerIdRef.current = null;
         prevAngleRef.current = null;
+        setIsTurning(false);
       }}
       onPointerCancel={(e) => {
         if (pointerIdRef.current === e.pointerId) {
           pointerIdRef.current = null;
           prevAngleRef.current = null;
+          setIsTurning(false);
         }
       }}
       onKeyDown={(e) => {
@@ -379,14 +386,20 @@ export function Ma2RotaryEncoder({
         if (e.key === "ArrowUp" || e.key === "ArrowRight") {
           e.preventDefault();
           const nextVal = ((valueRef.current + step) % 1 + 1) % 1;
+          valueRef.current = nextVal;
           onStep(step, nextVal);
         } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
           e.preventDefault();
           const nextVal = ((valueRef.current - step) % 1 + 1) % 1;
+          valueRef.current = nextVal;
           onStep(-step, nextVal);
         }
       }}
-      className={`touch-none select-none relative flex aspect-square items-center justify-center rounded-full border-2 border-[#92580a] bg-[#402604] shadow-inner focus-visible:outline-2 focus-visible:outline-amber-300 ${
+      className={`touch-none select-none relative flex aspect-square items-center justify-center rounded-full border-2 bg-[#402604] shadow-inner transition-colors focus-visible:outline-2 focus-visible:outline-amber-300 ${
+        isTurning
+          ? "border-[#fde047] shadow-[0_0_16px_rgba(250,204,21,0.4)]"
+          : "border-[#92580a]"
+      } ${
         locked ? "cursor-not-allowed opacity-75" : "cursor-grab active:cursor-grabbing"
       } ${className}`}
     >
@@ -395,7 +408,13 @@ export function Ma2RotaryEncoder({
         className="pointer-events-none absolute inset-0"
         style={{ transform: `rotate(${dotAngleDeg}deg)` }}
       >
-        <div className="mx-auto mt-[8%] h-2.5 w-2.5 rounded-full bg-[#fb923c] shadow-[0_0_8px_#fb923c]" />
+        <div
+          className={`mx-auto mt-[8%] rounded-full transition-transform ${
+            isTurning
+              ? "h-3 w-3 scale-110 bg-[#fde047] shadow-[0_0_12px_#fde047]"
+              : "h-2.5 w-2.5 bg-[#fb923c] shadow-[0_0_8px_#fb923c]"
+          }`}
+        />
       </div>
 
       {/* Inner black hub matching TouchOSC concentric look */}
@@ -404,7 +423,9 @@ export function Ma2RotaryEncoder({
           {label}
         </span>
         {subLabel ? (
-          <span className="text-[9px] text-amber-200/70">{subLabel}</span>
+          <span className="px-1 font-mono text-[10px] leading-tight text-amber-200/85">
+            {subLabel}
+          </span>
         ) : null}
       </div>
     </div>
