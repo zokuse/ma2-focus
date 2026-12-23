@@ -23,7 +23,7 @@ export function getLanIpv4Addresses() {
 export function buildDiscoveryResponse({
   httpPort,
   hostname = os.hostname(),
-  appVersion = "1.2.0",
+  appVersion = "1.3.0",
   authRequired = false,
   addresses = getLanIpv4Addresses(),
 }) {
@@ -47,7 +47,7 @@ export function startLanDiscovery({
   httpPort,
   discoveryPort = DISCOVERY_PORT,
   bindHost = "0.0.0.0",
-  appVersion = "1.2.0",
+  appVersion = "1.3.0",
   authRequired = false,
   logger = console,
 } = {}) {

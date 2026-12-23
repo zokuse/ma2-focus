@@ -9,7 +9,13 @@ import {
   type Ma2PageId,
 } from "@/components/virtual-console/ma2-widgets";
 import { formatEncoderValue } from "@/lib/encoder-command";
-import type { ShowfileData } from "@/lib/showfile-store";
+import {
+  findMatchingPresetName,
+  getFixtureKey,
+  type FixtureChannelSet,
+  type RigFixture,
+  type ShowfileData,
+} from "@/lib/showfile-store";
 
 export interface Ma2ConsoleController {
   locked: boolean;
@@ -65,7 +71,16 @@ export interface Ma2ConsoleController {
   luaAllowed?: boolean;
   liveDmx?: {
     active: boolean;
-    fixtures: Record<string, { dim?: number; pan?: number; tilt?: number; color?: string }>;
+    fixtures: Record<
+      string,
+      {
+        dim?: number;
+        pan?: number;
+        tilt?: number;
+        color?: string;
+        attrs?: Record<string, number>;
+      }
+    >;
   };
 }
 
@@ -83,55 +98,8 @@ interface EncoderSlotDef {
   display: string;
   attr: string;
   scale?: number;
+  sets?: FixtureChannelSet[];
 }
-
-const PRESET_ENCODER_ATTRS: Record<
-  string,
-  [EncoderSlotDef, EncoderSlotDef, EncoderSlotDef, EncoderSlotDef]
-> = {
-  DIMMER: [
-    { display: "Dim", attr: "Dim" },
-    { display: "Dim Fine", attr: "Dim", scale: 0.25 },
-    { display: "Shutter", attr: "Shutter" },
-    { display: "Effect", attr: "Effect" },
-  ],
-  POSITION: [
-    { display: "Pan", attr: "Pan" },
-    { display: "Tilt", attr: "Tilt" },
-    { display: "Pan Fine", attr: "Pan", scale: 0.25 },
-    { display: "Tilt Fine", attr: "Tilt", scale: 0.25 },
-  ],
-  GOBO: [
-    { display: "Gobo1", attr: "Gobo1" },
-    { display: "Gobo1 Pos", attr: "Gobo1_Pos" },
-    { display: "Gobo2", attr: "Gobo2" },
-    { display: "Gobo2 Pos", attr: "Gobo2_Pos" },
-  ],
-  COLOR: [
-    { display: "Red", attr: "ColorRGB1" },
-    { display: "Green", attr: "ColorRGB2" },
-    { display: "Blue", attr: "ColorRGB3" },
-    { display: "Color1", attr: "Color1" },
-  ],
-  BEAM: [
-    { display: "Frost", attr: "Frost" },
-    { display: "Prisma1", attr: "Prisma1" },
-    { display: "Prisma1 Pos", attr: "Prisma1_Pos" },
-    { display: "Prisma2", attr: "Prisma2" },
-  ],
-  FOCUS: [
-    { display: "Zoom", attr: "Zoom" },
-    { display: "Focus", attr: "Focus" },
-    { display: "Zoom Fine", attr: "Zoom", scale: 0.25 },
-    { display: "Focus Fine", attr: "Focus", scale: 0.25 },
-  ],
-  CONTROL: [
-    { display: "PT Speed", attr: "PTSpeed" },
-    { display: "Reset", attr: "Reset" },
-    { display: "Lamp", attr: "LampControl" },
-    { display: "PT Fine", attr: "PTSpeed", scale: 0.25 },
-  ],
-};
 
 const PHONE_PORTRAIT_MQ = "(max-width: 767px)";
 const PHONE_LANDSCAPE_MQ =
@@ -166,19 +134,45 @@ export function useIsPhoneLandscape(): boolean {
 
 function getFocusedLiveFixture(ctrl: Ma2ConsoleController): {
   key: string | null;
-  dmx?: { dim?: number; pan?: number; tilt?: number; color?: string };
+  fixture?: RigFixture;
+  dmx?: {
+    dim?: number;
+    pan?: number;
+    tilt?: number;
+    color?: string;
+    attrs?: Record<string, number>;
+  };
 } {
   const key = ctrl.activeFixtureKey ?? ctrl.selectedFixtureKeys?.[0] ?? null;
+  const layoutFixtures = ctrl.showfile?.layouts[0]?.fixtures;
+  const patchFixtures = ctrl.showfile?.patchFixtures;
+  const fixture = key
+    ? (layoutFixtures?.find((f) => getFixtureKey(f) === key) ??
+        patchFixtures?.find((f) => getFixtureKey(f) === key))
+    : undefined;
   const dmx =
     key && ctrl.liveDmx?.active ? ctrl.liveDmx.fixtures[key] : undefined;
-  return { key, dmx };
+  return { key, fixture, dmx };
 }
 
 function getEncoderDisplayValue(
   attr: string,
   localVal: number | undefined,
-  liveDmx: { dim?: number; pan?: number; tilt?: number; color?: string } | undefined,
+  liveDmx:
+    | {
+        dim?: number;
+        pan?: number;
+        tilt?: number;
+        color?: string;
+        attrs?: Record<string, number>;
+      }
+    | undefined,
 ): string {
+  const upper = attr.toUpperCase();
+  const liveAttrVal = liveDmx?.attrs?.[upper];
+  if (typeof liveAttrVal === "number") {
+    return formatEncoderValue(attr, liveAttrVal);
+  }
   const lower = attr.toLowerCase();
   if (lower === "pan") {
     return formatEncoderValue("Pan", liveDmx?.pan ?? localVal);
@@ -192,16 +186,50 @@ function getEncoderDisplayValue(
   return formatEncoderValue(attr, localVal);
 }
 
+function findActiveChannelSet(
+  sets: FixtureChannelSet[] | undefined,
+  val: number | undefined,
+): FixtureChannelSet | undefined {
+  if (!sets || sets.length === 0 || val === undefined || !Number.isFinite(val)) {
+    return undefined;
+  }
+  return sets.find((s) => val >= s.from - 0.05 && val <= s.to + 0.05);
+}
+
 export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
   const { locked, activeToggles, encoderValues, presetType, panTilt } = ctrl;
   const isPhonePortrait = useIsPhonePortrait();
   const isPhoneLandscape = useIsPhoneLandscape();
-  const attrs = PRESET_ENCODER_ATTRS[presetType] ?? PRESET_ENCODER_ATTRS.DIMMER;
+  const [attrPage, setAttrPage] = useState(0);
   const focusedLive = getFocusedLiveFixture(ctrl);
+  const hasSelection = Boolean(focusedLive.key);
+  const dynamicAttrs = focusedLive.fixture?.dmxChannels?.attributes;
+  const hasDynamicAttrs = Boolean(dynamicAttrs && dynamicAttrs.length > 0);
+
+  const getTabAttrs = (tab: string): EncoderSlotDef[] => {
+    if (!hasSelection || !hasDynamicAttrs || !dynamicAttrs) return [];
+    return dynamicAttrs
+      .filter((a) => a.preset === tab)
+      .map((a) => ({ display: a.display, attr: a.attr, sets: a.sets }));
+  };
+
+  // Auto-fallback to the first available tab when switching to a fixture that lacks the active tab
+  const firstAvailableTab = hasSelection
+    ? (PRESET_TYPES.find((t) => getTabAttrs(t).length > 0) ?? null)
+    : null;
+  const effectivePresetType =
+    hasSelection && getTabAttrs(presetType).length === 0 && firstAvailableTab
+      ? firstAvailableTab
+      : presetType;
+
+  const tabAttrs = getTabAttrs(effectivePresetType);
+  const totalPages = Math.max(1, Math.ceil(tabAttrs.length / 4));
+  const safePage = Math.min(attrPage, totalPages - 1);
+  const pageSlots = tabAttrs.slice(safePage * 4, safePage * 4 + 4);
 
   return (
     <div className="flex h-full flex-col gap-1.5 md:gap-2">
-      {/* Top 7 PresetType Tabs */}
+      {/* Top 7 PresetType Tabs (tap active tab to cycle page 1/2 -> 2/2, matching grandMA2) */}
       <div
         className={`grid gap-1.5 md:gap-1 ${
           isPhoneLandscape
@@ -209,16 +237,36 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             : "md:h-[11%] grid-cols-4 md:grid-cols-7"
         }`}
       >
-        {PRESET_TYPES.map((tab) => (
-          <Ma2KeyButton
-            key={tab}
-            label={tab}
-            active={presetType === tab}
-            locked={locked}
-            className={isPhoneLandscape ? "min-h-0" : "min-h-[40px] md:min-h-0"}
-            onPress={() => ctrl.onSelectPresetType(tab)}
-          />
-        ))}
+        {PRESET_TYPES.map((tab) => {
+          const count = getTabAttrs(tab).length;
+          const pagesForTab = Math.max(1, Math.ceil(count / 4));
+          const isEmpty = !hasSelection || count === 0;
+          const isActive = !isEmpty && effectivePresetType === tab;
+          const tabLabel =
+            isActive && pagesForTab > 1
+              ? `${tab} ${safePage + 1}/${pagesForTab}`
+              : tab;
+          return (
+            <Ma2KeyButton
+              key={tab}
+              label={tabLabel}
+              active={isActive}
+              locked={locked || isEmpty}
+              className={`${isPhoneLandscape ? "min-h-0" : "min-h-[40px] md:min-h-0"} ${
+                isEmpty ? "bg-[#080807]! opacity-30!" : ""
+              }`}
+              onPress={() => {
+                if (isEmpty) return;
+                if (isActive && pagesForTab > 1) {
+                  setAttrPage((p) => (p + 1) % pagesForTab);
+                } else {
+                  setAttrPage(0);
+                  ctrl.onSelectPresetType(tab);
+                }
+              }}
+            />
+          );
+        })}
       </div>
 
       {/* 4 Large Concentric Rotary Encoders */}
@@ -230,20 +278,65 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         }`}
       >
         {[0, 1, 2, 3].map((idx) => {
-          const slot = attrs[idx];
+          const slot = pageSlots[idx];
           const key = `enc-${idx + 1}`;
-          const isPanSlot = presetType === "POSITION" && slot.attr === "Pan";
-          const isTiltSlot = presetType === "POSITION" && slot.attr === "Tilt";
+          if (!slot) {
+            return (
+              <div
+                key={`empty-${idx}`}
+                className={`flex w-full items-center justify-center ${
+                  isPhoneLandscape ? "h-full max-h-[155px]" : "h-[145px] md:h-full"
+                }`}
+              >
+                <Ma2RotaryEncoder
+                  key={`empty-wheel-${idx}`}
+                  label=""
+                  subLabel=""
+                  valueLabel=""
+                  value={0.5}
+                  precision={ctrl.precision}
+                  empty={true}
+                  locked={locked}
+                  className={
+                    isPhoneLandscape
+                      ? "h-full max-h-[155px] aspect-square"
+                      : "h-full max-h-[240px]"
+                  }
+                  onStep={() => {}}
+                />
+              </div>
+            );
+          }
+          const lowerAttr = slot.attr.toLowerCase();
+          const isPanSlot = lowerAttr === "pan";
+          const isTiltSlot = lowerAttr === "tilt";
           const axisLocked =
             (isPanSlot && panTilt.panLocked) ||
             (isTiltSlot && panTilt.tiltLocked);
           const isFineSlot = Boolean(slot.scale && slot.scale < 1);
-          const deltaNum = isFineSlot ? undefined : ctrl.attrOffsets?.[slot.attr];
+          const offsetKey = isPanSlot
+            ? "Pan"
+            : isTiltSlot
+              ? "Tilt"
+              : slot.attr.toUpperCase();
+          const deltaNum = isFineSlot ? undefined : ctrl.attrOffsets?.[offsetKey];
           const valueLabel = axisLocked
             ? "LOCKED"
             : isFineSlot
               ? undefined
               : getEncoderDisplayValue(slot.attr, deltaNum, focusedLive.dmx);
+          const liveNumericForSet =
+            focusedLive.dmx?.attrs?.[slot.attr.toUpperCase()] ?? deltaNum;
+          const activeSetMatch = findActiveChannelSet(slot.sets, liveNumericForSet);
+          const presetMatchName =
+            !activeSetMatch && !isFineSlot
+              ? findMatchingPresetName(
+                  ctrl.showfile?.positionPresets,
+                  focusedLive.key,
+                  focusedLive.dmx,
+                  slot.attr,
+                )
+              : undefined;
           const invertSign =
             (isPanSlot && panTilt.panInverted) ||
             (isTiltSlot && panTilt.tiltInverted)
@@ -251,16 +344,17 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               : 1;
           return (
             <div
-              key={key}
+              key={`${effectivePresetType}-${safePage}-${slot.attr}-${idx}`}
               className={`flex w-full items-center justify-center ${
                 isPhoneLandscape ? "h-full max-h-[155px]" : "h-[145px] md:h-full"
               }`}
             >
               <Ma2RotaryEncoder
-                key={`${key}-${ctrl.encoderResetNonce ?? 0}`}
-                label={String(idx + 1)}
+                key={`${key}-${slot.attr}-${ctrl.encoderResetNonce ?? 0}`}
+                label={String(safePage * 4 + idx + 1)}
                 subLabel={slot.display}
                 valueLabel={valueLabel}
+                hintLabel={activeSetMatch?.name ?? presetMatchName}
                 value={
                   isPanSlot
                     ? (encoderValues.pan ?? 0.5)
@@ -278,7 +372,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 onStep={(d, next) =>
                   ctrl.onEncoderStep(
                     key,
-                    `Encoder ${idx + 1} (${slot.display})`,
+                    `Encoder ${safePage * 4 + idx + 1} (${slot.display})`,
                     slot.attr,
                     d * (slot.scale ?? 1) * invertSign,
                     next,
@@ -287,7 +381,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 onReset={() =>
                   ctrl.onEncoderReset?.(
                     key,
-                    `Encoder ${idx + 1} (${slot.display})`,
+                    `Encoder ${safePage * 4 + idx + 1} (${slot.display})`,
                     slot.attr,
                   )
                 }
@@ -420,6 +514,22 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
   const [mobileMode, setMobileMode] = useState<MobilePosMakerMode>("wheel");
   const focusedLive = getFocusedLiveFixture(ctrl);
   const alignStep = ALIGN_STEPS[ctrl.alignMode ?? 0] ?? ALIGN_STEPS[0];
+  const panPresetName = panTilt.panLocked
+    ? undefined
+    : findMatchingPresetName(
+        ctrl.showfile?.positionPresets,
+        focusedLive.key,
+        focusedLive.dmx,
+        "PAN",
+      );
+  const tiltPresetName = panTilt.tiltLocked
+    ? undefined
+    : findMatchingPresetName(
+        ctrl.showfile?.positionPresets,
+        focusedLive.key,
+        focusedLive.dmx,
+        "TILT",
+      );
 
   const renderPanTiltEncoders = (encClassName: string) => (
     <>
@@ -431,6 +541,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             ? "LOCKED"
             : getEncoderDisplayValue("Pan", ctrl.attrOffsets?.Pan, focusedLive.dmx)
         }
+        hintLabel={panPresetName}
         value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
         precision={ctrl.precision}
         locked={locked || panTilt.panLocked}
@@ -453,6 +564,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             ? "LOCKED"
             : getEncoderDisplayValue("Tilt", ctrl.attrOffsets?.Tilt, focusedLive.dmx)
         }
+        hintLabel={tiltPresetName}
         value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
         precision={ctrl.precision}
         locked={locked || panTilt.tiltLocked}
@@ -776,6 +888,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 ? "LOCKED"
                 : getEncoderDisplayValue("Pan", ctrl.attrOffsets?.Pan, focusedLive.dmx)
             }
+            hintLabel={panPresetName}
             value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
             precision={ctrl.precision}
             locked={locked || panTilt.panLocked}
@@ -798,6 +911,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 ? "LOCKED"
                 : getEncoderDisplayValue("Tilt", ctrl.attrOffsets?.Tilt, focusedLive.dmx)
             }
+            hintLabel={tiltPresetName}
             value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
             precision={ctrl.precision}
             locked={locked || panTilt.tiltLocked}

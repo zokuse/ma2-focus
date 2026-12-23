@@ -150,12 +150,6 @@ export function Ma2KeyButton({
   );
 }
 
-const PRECISION_SHORT_LABEL: Record<EncoderPrecision, string> = {
-  normal: "NORM",
-  fine: "FINE",
-  ultra: "ULTRA",
-};
-
 interface Ma2HapticsBridge {
   tick?: () => void;
   tap?: () => void;
@@ -194,9 +188,12 @@ interface Ma2RotaryEncoderProps {
   label: string;
   subLabel?: string;
   valueLabel?: string;
+  hintLabel?: string;
   value: number;
   precision?: EncoderPrecision;
   locked?: boolean;
+  /** Unassigned / no-fixture wheel: spins freely with muted gray dot, no haptic, no command. */
+  empty?: boolean;
   className?: string;
   onStep: (deltaNormalized: number, nextValue: number) => void;
   onReset?: () => void;
@@ -206,9 +203,11 @@ export function Ma2RotaryEncoder({
   label,
   subLabel,
   valueLabel,
+  hintLabel,
   value,
   precision = "normal",
   locked = false,
+  empty = false,
   className = "",
   onStep,
   onReset,
@@ -225,18 +224,28 @@ export function Ma2RotaryEncoder({
     null,
   );
   const valueRef = useRef(value);
-  const wheelDegRef = useRef(0);
+  const [initialDeg] = useState(() => (clamp01(value) - 0.5) * 360);
+  const wheelDegRef = useRef(initialDeg);
   const [spinning, setSpinning] = useState(false);
   useEffect(() => {
     valueRef.current = value;
+    if (pointerIdRef.current === null) {
+      const nextDeg = (clamp01(value) - 0.5) * 360;
+      wheelDegRef.current = nextDeg;
+      if (ringRef.current) {
+        ringRef.current.style.transform = `rotate(${nextDeg}deg)`;
+      }
+    }
   }, [value]);
 
   const onStepRef = useRef(onStep);
   const lockedRef = useRef(locked);
+  const emptyRef = useRef(empty);
   useEffect(() => {
     onStepRef.current = onStep;
     lockedRef.current = locked;
-  }, [onStep, locked]);
+    emptyRef.current = empty;
+  }, [onStep, locked, empty]);
 
   useEffect(() => {
     pendingDeltaRef.current = 0;
@@ -256,10 +265,12 @@ export function Ma2RotaryEncoder({
       if (ringRef.current) {
         ringRef.current.style.transform = `rotate(${wheelDegRef.current}deg)`;
       }
-      if (haptic && Math.abs(clicks) <= 2) {
+      if (haptic && !emptyRef.current && Math.abs(clicks) <= 2) {
         triggerHapticTick();
       }
-      onStepRef.current(deltaNorm, nextVal);
+      if (!emptyRef.current) {
+        onStepRef.current(deltaNorm, nextVal);
+      }
     };
   });
 
@@ -281,15 +292,17 @@ export function Ma2RotaryEncoder({
       ref={wheelRef}
       role="slider"
       tabIndex={locked ? -1 : 0}
-      aria-label={`Encoder ${label}`}
+      aria-label={empty ? "Encoder kosong" : `Encoder ${label}`}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(clamp01(value) * 100)}
-      aria-disabled={locked || undefined}
+      aria-disabled={locked || empty || undefined}
       title={
-        onReset && !locked
-          ? `${label} — Double-tap untuk reset ke 0`
-          : label
+        empty
+          ? "Encoder kosong — tidak ada attribute"
+          : onReset && !locked
+            ? `${label} — Double-tap untuk reset ke 0`
+            : label
       }
       onPointerDown={(e) => {
         if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
@@ -359,7 +372,7 @@ export function Ma2RotaryEncoder({
         pendingDeltaRef.current = 0;
         setSpinning(false);
 
-        if (!locked && onReset && down && !down.moved) {
+        if (!locked && !empty && onReset && down && !down.moved) {
           const now = performance.now();
           const prev = lastTapRef.current;
           if (
@@ -400,26 +413,33 @@ export function Ma2RotaryEncoder({
           advanceClicksRef.current(-clicks, false);
         }
       }}
-      data-spinning={spinning && !locked ? "true" : "false"}
+      data-spinning={spinning && !locked && !empty ? "true" : "false"}
       data-locked={locked ? "true" : "false"}
+      data-empty={empty ? "true" : "false"}
       className={`ma2-enc-shell touch-none select-none relative flex aspect-square items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-amber-300 ${
-        locked ? "cursor-not-allowed opacity-60" : "cursor-grab active:cursor-grabbing"
+        locked
+          ? "cursor-not-allowed opacity-60"
+          : empty
+            ? "cursor-grab active:cursor-grabbing opacity-35"
+            : "cursor-grab active:cursor-grabbing"
       } ${className}`}
     >
       {/* Rotating machined outer ring + sculpted dimple indicator (direct GPU transform, zero React lag) */}
       <div
         ref={ringRef}
         className="pointer-events-none absolute inset-0 rounded-full will-change-transform"
-        style={{ transform: "rotate(0deg)" }}
+        style={{ transform: `rotate(${initialDeg}deg)` }}
       >
         <div className="ma2-enc-track absolute inset-0 rounded-full" />
         <span
           className={`relative mx-auto mt-[3.6%] block aspect-square w-[5.4%] min-w-[5px] max-w-[9px] rounded-full transition-colors ${
             locked
               ? "bg-red-400 shadow-[0_0_6px_rgba(239,68,68,0.85)]"
-              : spinning
-                ? "bg-[#fde047] shadow-[0_0_10px_rgba(250,204,21,0.95),0_0_4px_rgba(254,240,138,0.9)]"
-                : "bg-[#facc15]/90 shadow-[0_0_5px_rgba(250,204,21,0.55),inset_0_1px_1px_rgba(254,249,195,0.45)]"
+              : empty
+                ? "bg-neutral-500/75"
+                : spinning
+                  ? "bg-[#fde047] shadow-[0_0_10px_rgba(250,204,21,0.95),0_0_4px_rgba(254,240,138,0.9)]"
+                  : "bg-[#facc15]/90 shadow-[0_0_5px_rgba(250,204,21,0.55),inset_0_1px_1px_rgba(254,249,195,0.45)]"
           }`}
         />
       </div>
@@ -434,15 +454,17 @@ export function Ma2RotaryEncoder({
           data-locked={locked ? "true" : "false"}
           className="ma2-enc-oled flex h-[86%] w-[86%] flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-center"
         >
-          <span
-            className={`max-w-full truncate uppercase tracking-[0.16em] leading-none ${
-              subLabel
-                ? "text-[clamp(10px,1.05vw,13px)] font-semibold text-neutral-400"
-                : "text-[clamp(9px,0.88vw,11px)] font-medium text-neutral-400"
-            }`}
-          >
-            {subLabel ? subLabel : label}
-          </span>
+          {subLabel || label ? (
+            <span
+              className={`max-w-full truncate uppercase tracking-[0.16em] leading-none ${
+                subLabel
+                  ? "text-[clamp(10px,1.05vw,13px)] font-semibold text-neutral-400"
+                  : "text-[clamp(9px,0.88vw,11px)] font-medium text-neutral-400"
+              }`}
+            >
+              {subLabel ? subLabel : label}
+            </span>
+          ) : null}
           {valueLabel ? (
             <span
               className={`max-w-full truncate font-mono tabular-nums text-[clamp(14px,1.6vw,21px)] font-bold leading-tight ${
@@ -452,9 +474,11 @@ export function Ma2RotaryEncoder({
               {valueLabel}
             </span>
           ) : null}
-          <span className="font-mono text-[clamp(7.5px,0.68vw,9px)] leading-none tracking-widest text-neutral-500">
-            {subLabel ? `${label} · ${PRECISION_SHORT_LABEL[precision]}` : PRECISION_SHORT_LABEL[precision]}
-          </span>
+          {hintLabel ? (
+            <span className="max-w-full truncate font-sans text-[clamp(10px,1vw,13px)] font-semibold leading-tight text-[#fde047]">
+              {hintLabel}
+            </span>
+          ) : null}
         </div>
       </div>
     </div>

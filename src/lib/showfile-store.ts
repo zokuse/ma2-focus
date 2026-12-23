@@ -1,3 +1,38 @@
+export type Ma2PresetTab =
+  | "DIMMER"
+  | "POSITION"
+  | "GOBO"
+  | "COLOR"
+  | "BEAM"
+  | "FOCUS"
+  | "CONTROL";
+
+export interface FixtureChannelSet {
+  name: string;
+  from: number; // 0..100 console encoder value
+  to: number; // 0..100 console encoder value
+  fromDmx: number; // 0..255 coarse DMX
+  toDmx: number; // 0..255 coarse DMX
+}
+
+export interface FixtureAttributeDef {
+  /** Exact grandMA2 CLI attribute name, e.g. "COLORRGB1", "EFFECTINDEXROTATE" */
+  attr: string;
+  /** Short wheel display label, e.g. "R", "Effect<>", "Dim" */
+  display: string;
+  /** Canonical grandMA2 PresetType tab */
+  preset: Ma2PresetTab;
+  /** 1-based DMX coarse channel offset */
+  coarse: number;
+  /** Optional 1-based DMX fine channel offset */
+  fine?: number;
+  /** Optional encoder range (degrees for Pan/Tilt) */
+  from?: number;
+  to?: number;
+  /** Optional built-in discrete slot/preset values (e.g. C1: open, red, green...) */
+  sets?: FixtureChannelSet[];
+}
+
 export interface FixtureDmxChannels {
   dim?: number; // 1-based offset from fixture patch start address
   pan?: number; // 1-based coarse offset
@@ -14,6 +49,8 @@ export interface FixtureDmxChannels {
   cyan?: number;
   magenta?: number;
   yellow?: number;
+  /** Full dynamic attribute list matching grandMA2 FixtureType */
+  attributes?: FixtureAttributeDef[];
 }
 
 export interface FixtureLiveDmx {
@@ -21,6 +58,8 @@ export interface FixtureLiveDmx {
   pan?: number; // degrees
   tilt?: number; // degrees
   color?: string; // hex #RRGGBB
+  /** Per-attribute live values keyed by exact uppercase grandMA2 attribute name */
+  attrs?: Record<string, number>;
 }
 
 export interface RigFixture {
@@ -147,6 +186,58 @@ export interface ShowPresetItem {
   occupied: boolean;
   mode?: "Selective" | "Global" | "Universal";
   fixtureKeys?: string[];
+  /** Stored per-fixture attribute values from grandMA2 Preset XML (e.g. `{ "fixture:101": { PAN: -1.35, TILT: 101.16 } }`). */
+  values?: Record<string, Record<string, number>>;
+}
+
+/**
+ * Matches a fixture's live DMX values against stored presets (e.g. Position Preset 2.2 "UP").
+ * All attributes stored in the preset for that fixture must match within `tolerance`
+ * so the label clears as soon as the fixture moves off the preset (matching grandMA2).
+ */
+export function findMatchingPresetName(
+  presets: ShowPresetItem[] | undefined,
+  fixtureKey: string | null,
+  liveValues:
+    | { pan?: number; tilt?: number; attrs?: Record<string, number> }
+    | undefined,
+  targetAttr: string,
+  tolerance = 0.5,
+): string | undefined {
+  if (!presets || presets.length === 0 || !fixtureKey || !liveValues) {
+    return undefined;
+  }
+  const upper = targetAttr.toUpperCase();
+  for (const preset of presets) {
+    if (!preset.occupied || !preset.name || !preset.values) continue;
+    const fixVals = preset.values[fixtureKey];
+    if (!fixVals || !(upper in fixVals)) continue;
+    let allMatch = true;
+    let checked = 0;
+    for (const [attr, storedVal] of Object.entries(fixVals)) {
+      let liveVal: number | undefined;
+      if (attr === "PAN") {
+        liveVal = liveValues.pan ?? liveValues.attrs?.PAN;
+      } else if (attr === "TILT") {
+        liveVal = liveValues.tilt ?? liveValues.attrs?.TILT;
+      } else {
+        liveVal = liveValues.attrs?.[attr];
+      }
+      if (typeof liveVal !== "number" || !Number.isFinite(liveVal)) {
+        allMatch = false;
+        break;
+      }
+      if (Math.abs(liveVal - storedVal) > tolerance) {
+        allMatch = false;
+        break;
+      }
+      checked += 1;
+    }
+    if (allMatch && checked > 0) {
+      return preset.name;
+    }
+  }
+  return undefined;
 }
 
 export interface ShowGroupItem {
@@ -160,6 +251,8 @@ export interface ShowfileData {
   showfileName?: string;
   syncedAt: string | null;
   layouts: ShowLayoutDef[];
+  /** Patched fixtures not placed in Layout 1 (e.g. Hazer, Dimmer 00, SFX) so Encoder & DMX still resolve their real attributes. */
+  patchFixtures?: RigFixture[];
   groups: ShowGroupItem[];
   positionPresets: ShowPresetItem[];
 }
@@ -414,7 +507,12 @@ export function parseMa2XmlExport(xmlText: string): {
       panTiltSwap?: boolean;
     }
   >;
-  presets: Array<{ id: number; name: string; fixtureKeys?: string[] }>;
+  presets: Array<{
+    id: number;
+    name: string;
+    fixtureKeys?: string[];
+    values?: Record<string, Record<string, number>>;
+  }>;
   groups: Array<{ id: number; name: string; fixtureKeys?: string[] }>;
 } {
   let showfileName: string | undefined;
@@ -452,7 +550,12 @@ export function parseMa2XmlExport(xmlText: string): {
       panTiltSwap?: boolean;
     }
   >();
-  const presets: Array<{ id: number; name: string; fixtureKeys?: string[] }> = [];
+  const presets: Array<{
+    id: number;
+    name: string;
+    fixtureKeys?: string[];
+    values?: Record<string, Record<string, number>>;
+  }> = [];
   const groups: Array<{ id: number; name: string; fixtureKeys?: string[] }> = [];
   let layoutName: string | undefined;
 
@@ -747,6 +850,31 @@ export function parseMa2XmlExport(xmlText: string): {
     if (Number.isFinite(numericId) && numericId > 0) {
       const seenKeys = new Set<string>();
       const fixtureKeys: string[] = [];
+      const presetValues: Record<string, Record<string, number>> = {};
+      const pvRegex = /<PresetValue\b([^>]*?)>([\s\S]*?)<\/PresetValue>/gi;
+      let pvMatch: RegExpExecArray | null;
+      while ((pvMatch = pvRegex.exec(body)) !== null) {
+        const valNum = Number(getAttr(pvMatch[1], "Value"));
+        if (!Number.isFinite(valNum)) continue;
+        const pvBody = pvMatch[2];
+        const chTagRegex = /<Channel\b([^>]*?)(\/?>)/gi;
+        let chTag: RegExpExecArray | null;
+        while ((chTag = chTagRegex.exec(pvBody)) !== null) {
+          const chAttrs = chTag[1];
+          const fixId = Number(getAttr(chAttrs, "fixture_id") ?? getAttr(chAttrs, "fix_id") ?? "0");
+          const chaId = Number(getAttr(chAttrs, "channel_id") ?? getAttr(chAttrs, "cha_id") ?? "0");
+          const attrName = (getAttr(chAttrs, "attribute_name") ?? "").trim().toUpperCase();
+          const key =
+            fixId > 0
+              ? `fixture:${fixId}`
+              : chaId > 0
+                ? `channel:${chaId}`
+                : null;
+          if (!key || !attrName) continue;
+          if (!presetValues[key]) presetValues[key] = {};
+          presetValues[key][attrName] = Math.round(valNum * 100) / 100;
+        }
+      }
       const chRegex = /<Channel\b([^>]*?)(\/?>)/gi;
       let chMatch: RegExpExecArray | null;
       while ((chMatch = chRegex.exec(body)) !== null) {
@@ -768,6 +896,7 @@ export function parseMa2XmlExport(xmlText: string): {
         id: numericId,
         name: name?.trim() || `Pos ${numericId}`,
         ...(fixtureKeys.length > 0 ? { fixtureKeys } : {}),
+        ...(Object.keys(presetValues).length > 0 ? { values: presetValues } : {}),
       });
     }
   }
@@ -833,9 +962,102 @@ function normalizeFixtureTypeKey(name: string): string {
   return name.replace(/^\d+\s+/, "").trim().toLowerCase();
 }
 
+const VALID_MA2_PRESET_TABS = new Set<Ma2PresetTab>([
+  "DIMMER",
+  "POSITION",
+  "GOBO",
+  "COLOR",
+  "BEAM",
+  "FOCUS",
+  "CONTROL",
+]);
+
+/**
+ * Maps a grandMA2 attribute name to its canonical PresetType tab when XML
+ * `preset="..."` metadata is unavailable (e.g. encrypted `.xmlp` `List` output).
+ */
+export function inferMa2PresetType(
+  attrName: string,
+  xmlPreset?: string | null,
+): Ma2PresetTab {
+  if (xmlPreset) {
+    const upper = xmlPreset.trim().toUpperCase();
+    if (VALID_MA2_PRESET_TABS.has(upper as Ma2PresetTab)) {
+      return upper as Ma2PresetTab;
+    }
+    if (upper === "SHAPERS") return "BEAM";
+    if (upper === "VIDEO") return "CONTROL";
+  }
+  const a = attrName.trim().toUpperCase();
+  if (a === "DIM" || a === "DIM2" || a.startsWith("DIMMER")) return "DIMMER";
+  if (a === "PAN" || a === "TILT" || a === "POSITION" || a === "POS" || a.startsWith("MP_")) {
+    return "POSITION";
+  }
+  if (a.startsWith("GOBO")) return "GOBO";
+  if (
+    a.startsWith("COLOR") ||
+    a.startsWith("RGB") ||
+    a.startsWith("CMY") ||
+    a.startsWith("HSB") ||
+    a === "CTO" ||
+    a === "CTB" ||
+    a === "CTC" ||
+    a === "WHITE" ||
+    a === "AMBER" ||
+    a === "UV" ||
+    a === "LIME"
+  ) {
+    return "COLOR";
+  }
+  if (a.startsWith("ZOOM") || a.startsWith("FOCUS")) return "FOCUS";
+  if (
+    a.startsWith("SHUTTER") ||
+    a.startsWith("STROBE") ||
+    a.startsWith("IRIS") ||
+    a.startsWith("PRISMA") ||
+    a.startsWith("PRISM") ||
+    a.startsWith("EFFECT") ||
+    a.startsWith("FROST") ||
+    a.startsWith("BLADE") ||
+    a.startsWith("SHAPER") ||
+    a === "EDGE" ||
+    a === "DIFFUSION"
+  ) {
+    return "BEAM";
+  }
+  return "CONTROL";
+}
+
+function formatAttributeDisplayLabel(attrName: string, parenLabel?: string): string {
+  if (parenLabel?.trim()) return parenLabel.trim();
+  const upper = attrName.toUpperCase();
+  if (upper === "DIM") return "Dim";
+  if (upper === "PAN") return "Pan";
+  if (upper === "TILT") return "Tilt";
+  if (upper === "COLORRGB1") return "R";
+  if (upper === "COLORRGB2") return "G";
+  if (upper === "COLORRGB3") return "B";
+  if (upper === "COLORRGB4") return "A";
+  if (upper === "COLORRGB5") return "W";
+  if (upper === "COLORRGB6") return "UV/W";
+  if (upper === "COLOR1") return "Color1";
+  if (upper === "COLOR2") return "Color2";
+  if (upper === "GOBO1") return "Gobo1";
+  if (upper === "GOBO2") return "Gobo2";
+  if (upper === "SHUTTER") return "Shutter";
+  if (upper === "FROST") return "Frost";
+  if (upper === "FOCUS") return "Focus";
+  if (upper === "ZOOM") return "Zoom";
+  return attrName
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 /**
  * Parses grandMA2 `<FixtureType>` definitions to extract 1-based DMX channel
- * offsets for Dimmer, Pan/Tilt (coarse + fine + degree range), and RGB/CMY.
+ * offsets for Dimmer, Pan/Tilt (coarse + fine + degree range), RGB/CMY, and
+ * the full attribute list grouped by PresetType.
  */
 export function parseMa2FixtureTypesXml(
   xmlText: string,
@@ -855,6 +1077,8 @@ export function parseMa2FixtureTypesXml(
     const ftNo = rawIndex !== null ? Number(rawIndex) + 1 : NaN;
     const body = ftMatch[3] ?? "";
     const channels: FixtureDmxChannels = {};
+    const attributes: FixtureAttributeDef[] = [];
+    const seenAttrs = new Set<string>();
 
     const ctRegex = /<ChannelType\b([^>]*?)(\/>|>([\s\S]*?)<\/ChannelType>)/gi;
     let ctMatch: RegExpExecArray | null;
@@ -862,11 +1086,12 @@ export function parseMa2FixtureTypesXml(
       const attrs = ctMatch[1];
       const ctBody = ctMatch[3] ?? "";
       const attrName = (getAttr(attrs, "attribute") ?? "").toUpperCase();
+      const xmlPreset = getAttr(attrs, "preset");
       const coarseRaw = getAttr(attrs, "coarse");
       const fineRaw = getAttr(attrs, "fine");
       const coarse = coarseRaw ? Number(coarseRaw) : 0;
       const fine = fineRaw ? Number(fineRaw) : 0;
-      if (!Number.isInteger(coarse) || coarse < 1) continue;
+      if (!attrName || !Number.isInteger(coarse) || coarse < 1) continue;
 
       const cfMatch = ctBody.match(/<ChannelFunction\b([^>]*?)>/i);
       // Real grandMA2 3.9.61 stores the console encoder range in `from`/`to`
@@ -877,6 +1102,42 @@ export function parseMa2FixtureTypesXml(
       const toVal = cfMatch
         ? Number(getAttr(cfMatch[1], "to") ?? getAttr(cfMatch[1], "to_phys"))
         : NaN;
+
+      if (!seenAttrs.has(attrName)) {
+        seenAttrs.add(attrName);
+        const xmlSets: FixtureChannelSet[] = [];
+        const csRegex = /<ChannelSet\b([^>]*?)\/?>/gi;
+        let csMatch: RegExpExecArray | null;
+        while ((csMatch = csRegex.exec(ctBody)) !== null && xmlSets.length < 64) {
+          const csAttrs = csMatch[1];
+          const setName = getAttr(csAttrs, "name")?.trim();
+          if (!setName) continue;
+          const fromDmxRaw = getAttr(csAttrs, "from_dmx");
+          const toDmxRaw = getAttr(csAttrs, "to_dmx");
+          const fromDmx = fromDmxRaw !== null ? Number(fromDmxRaw) : NaN;
+          const toDmx = toDmxRaw !== null ? Number(toDmxRaw) : fromDmx;
+          if (!Number.isFinite(fromDmx)) continue;
+          const safeToDmx = Number.isFinite(toDmx) ? toDmx : fromDmx;
+          xmlSets.push({
+            name: setName,
+            from: Math.round((fromDmx / 255) * 10000) / 100,
+            to: Math.round((safeToDmx / 255) * 10000) / 100,
+            fromDmx,
+            toDmx: safeToDmx,
+          });
+        }
+        attributes.push({
+          attr: attrName,
+          display: formatAttributeDisplayLabel(attrName),
+          preset: inferMa2PresetType(attrName, xmlPreset),
+          coarse,
+          ...(Number.isInteger(fine) && fine >= 1 ? { fine } : {}),
+          ...(Number.isFinite(fromVal) && Number.isFinite(toVal) && fromVal !== toVal
+            ? { from: fromVal, to: toVal }
+            : {}),
+          ...(xmlSets.length > 0 ? { sets: xmlSets } : {}),
+        });
+      }
 
       if (attrName === "DIM" && !channels.dim) {
         channels.dim = coarse;
@@ -907,6 +1168,10 @@ export function parseMa2FixtureTypesXml(
       } else if (attrName === "COLORCMY3" && !channels.yellow) {
         channels.yellow = coarse;
       }
+    }
+
+    if (attributes.length > 0) {
+      channels.attributes = attributes;
     }
 
     if (Object.keys(channels).length > 0) {
@@ -1001,6 +1266,7 @@ export interface ParsedChannelTypesList {
   channels: FixtureDmxChannels;
   panChannelNo?: number;
   tiltChannelNo?: number;
+  channelNoByAttr: Record<string, number>;
 }
 
 /**
@@ -1047,6 +1313,9 @@ export function parseMa2ChannelTypesList(
   };
 
   const channels: FixtureDmxChannels = {};
+  const attributes: FixtureAttributeDef[] = [];
+  const seenAttrs = new Set<string>();
+  const channelNoByAttr: Record<string, number> = {};
   let panChannelNo: number | undefined;
   let tiltChannelNo: number | undefined;
 
@@ -1055,10 +1324,26 @@ export function parseMa2ChannelTypesList(
     const noVal = Number(readCol(line, "No"));
     const attribRaw = readCol(line, "Attrib");
     const attrName = attribRaw.split(/\s+/)[0]?.toUpperCase() ?? "";
+    const parenMatch = attribRaw.match(/\(([^)]+)\)/);
     const coarse = Number(readCol(line, "Coarse"));
     const fineRaw = readCol(line, "Fine");
     const fine = /^\d+$/.test(fineRaw) ? Number(fineRaw) : 0;
-    if (!Number.isInteger(coarse) || coarse < 1) continue;
+    if (!attrName || !Number.isInteger(coarse) || coarse < 1) continue;
+
+    if (Number.isInteger(noVal) && noVal >= 1 && !channelNoByAttr[attrName]) {
+      channelNoByAttr[attrName] = noVal;
+    }
+
+    if (!seenAttrs.has(attrName)) {
+      seenAttrs.add(attrName);
+      attributes.push({
+        attr: attrName,
+        display: formatAttributeDisplayLabel(attrName, parenMatch?.[1]),
+        preset: inferMa2PresetType(attrName),
+        coarse,
+        ...(Number.isInteger(fine) && fine >= 1 ? { fine } : {}),
+      });
+    }
 
     if (attrName === "DIM" && !channels.dim) {
       channels.dim = coarse;
@@ -1085,8 +1370,155 @@ export function parseMa2ChannelTypesList(
     }
   }
 
+  if (attributes.length > 0) {
+    channels.attributes = attributes;
+  }
+
   if (Object.keys(channels).length === 0) return null;
-  return { channels, panChannelNo, tiltChannelNo };
+  return { channels, panChannelNo, tiltChannelNo, channelNoByAttr };
+}
+
+/**
+ * Parses the exact grandMA2 PresetType tab from `List Attribute "<name>"`
+ * using the `IdentifiedAs` column (e.g. `"Dimmer -> Curve"` -> `"DIMMER"`).
+ */
+export function parseMa2AttributePresetType(
+  rawText: string,
+): Ma2PresetTab | null {
+  const lines = rawText.replace(/\r/g, "\n").split("\n");
+  const headerIdx = lines.findIndex((line) => /\bIdentifiedAs\b/.test(line));
+  if (headerIdx === -1) return null;
+  const header = lines[headerIdx];
+  const idMatch = /\bIdentifiedAs\b/.exec(header);
+  if (!idMatch) return null;
+  const start = idMatch.index;
+  const rowLine = lines
+    .slice(headerIdx + 1)
+    .find((line) => /^\s*Attribute\b/i.test(line));
+  if (!rowLine) return null;
+  const identified = rowLine.slice(start).trim();
+  const arrowLeft = identified.split("->")[0]?.trim() ?? "";
+  if (!arrowLeft) return null;
+  const upper = arrowLeft.toUpperCase();
+  if (VALID_MA2_PRESET_TABS.has(upper as Ma2PresetTab)) {
+    return upper as Ma2PresetTab;
+  }
+  if (upper === "SHAPERS") return "BEAM";
+  if (upper === "VIDEO") return "CONTROL";
+  return null;
+}
+
+/**
+ * Parses `ChannelFunction` rows from `EditSetup/FixtureTypes/<No>/Modules/1/<ChannelTypeNo>` `List`.
+ */
+export function parseMa2ChannelFunctionsList(
+  rawText: string,
+): Array<{ no: number; name: string; from: number; to: number }> {
+  const lines = rawText.replace(/\r/g, "\n").split("\n");
+  const headerIdx = lines.findIndex(
+    (line) => /\bNo\./.test(line) && /\bFrom\b/.test(line) && /\bTo\b/.test(line),
+  );
+  if (headerIdx === -1) return [];
+  const header = lines[headerIdx];
+  const colPatterns: Array<{ name: string; re: RegExp }> = [
+    { name: "No", re: /\bNo\./ },
+    { name: "SubAttrib", re: /\bSubAttrib\b/ },
+    { name: "Name", re: /\bName\b/ },
+    { name: "Wheel", re: /\bWheel\b/ },
+    { name: "From", re: /\bFrom\b/ },
+    { name: "To", re: /\bTo\b/ },
+    { name: "FromDMX", re: /\bFromDMX\b/ },
+  ];
+  const cols = colPatterns
+    .map(({ name, re }) => {
+      const m = re.exec(header);
+      return { name, start: m ? m.index : -1 };
+    })
+    .filter((c) => c.start >= 0)
+    .sort((a, b) => a.start - b.start);
+
+  const readCol = (line: string, name: string): string => {
+    const idx = cols.findIndex((c) => c.name === name);
+    if (idx === -1) return "";
+    const start = cols[idx].start;
+    const end = idx + 1 < cols.length ? cols[idx + 1].start : line.length;
+    return line.slice(start, end).trim();
+  };
+
+  const result: Array<{ no: number; name: string; from: number; to: number }> = [];
+  for (const line of lines.slice(headerIdx + 1)) {
+    if (!/^\s*ChannelFunction\b/i.test(line)) continue;
+    const no = Number(readCol(line, "No"));
+    const from = Number(readCol(line, "From"));
+    const to = Number(readCol(line, "To"));
+    if (!Number.isInteger(no) || no < 1) continue;
+    result.push({
+      no,
+      name: readCol(line, "Name"),
+      from: Number.isFinite(from) ? from : 0,
+      to: Number.isFinite(to) ? to : 100,
+    });
+  }
+  return result;
+}
+
+/**
+ * Parses `ChannelSet` rows from `EditSetup/FixtureTypes/<No>/Modules/1/<CT>/<CF>` `List`.
+ */
+export function parseMa2ChannelSetsList(rawText: string): FixtureChannelSet[] {
+  const lines = rawText.replace(/\r/g, "\n").split("\n");
+  const headerIdx = lines.findIndex(
+    (line) =>
+      /\bName\b/.test(line) &&
+      /\bFrom\b/.test(line) &&
+      /\bTo\b/.test(line) &&
+      /\bFromDMX\b/.test(line),
+  );
+  if (headerIdx === -1) return [];
+  const header = lines[headerIdx];
+  const colPatterns: Array<{ name: string; re: RegExp }> = [
+    { name: "Name", re: /\bName\b/ },
+    { name: "From", re: /\bFrom\b/ },
+    { name: "To", re: /\bTo\b/ },
+    { name: "FromDMX", re: /\bFromDMX\b/ },
+    { name: "ToDMX", re: /\bToDMX\b/ },
+    { name: "SlotNo", re: /\bSlotNo\b/ },
+  ];
+  const cols = colPatterns
+    .map(({ name, re }) => {
+      const m = re.exec(header);
+      return { name, start: m ? m.index : -1 };
+    })
+    .filter((c) => c.start >= 0)
+    .sort((a, b) => a.start - b.start);
+
+  const readCol = (line: string, name: string): string => {
+    const idx = cols.findIndex((c) => c.name === name);
+    if (idx === -1) return "";
+    const start = cols[idx].start;
+    const end = idx + 1 < cols.length ? cols[idx + 1].start : line.length;
+    return line.slice(start, end).trim();
+  };
+
+  const result: FixtureChannelSet[] = [];
+  for (const line of lines.slice(headerIdx + 1)) {
+    if (!/^\s*ChannelSet\b/i.test(line)) continue;
+    const name = readCol(line, "Name");
+    const from = Number(readCol(line, "From"));
+    const to = Number(readCol(line, "To"));
+    const fromDmx = Number(readCol(line, "FromDMX"));
+    const toDmx = Number(readCol(line, "ToDMX"));
+    if (!name || !Number.isFinite(from) || !Number.isFinite(to)) continue;
+    result.push({
+      name,
+      from,
+      to,
+      fromDmx: Number.isFinite(fromDmx) ? fromDmx : Math.round((from / 100) * 255),
+      toDmx: Number.isFinite(toDmx) ? toDmx : Math.round((to / 100) * 255),
+    });
+    if (result.length >= 64) break;
+  }
+  return result;
 }
 
 /**
@@ -1241,6 +1673,32 @@ export function decodeFixtureDmx(
       if (!ch.dim) {
         out.dim = Math.round(((Math.max(r, g, b) / 255) * 100) * 10) / 10;
       }
+    }
+  }
+
+  if (ch.attributes && ch.attributes.length > 0) {
+    const attrs: Record<string, number> = {};
+    for (const def of ch.attributes) {
+      if (def.attr === "PAN") {
+        if (typeof out.pan === "number") attrs.PAN = out.pan;
+        continue;
+      }
+      if (def.attr === "TILT") {
+        if (typeof out.tilt === "number") attrs.TILT = out.tilt;
+        continue;
+      }
+      if (def.attr === "DIM") {
+        if (typeof out.dim === "number") attrs.DIM = out.dim;
+        continue;
+      }
+      const c = readByte(def.coarse);
+      if (c === null) continue;
+      const f = def.fine ? (readByte(def.fine) ?? 0) : 0;
+      const norm = def.fine ? (c * 256 + f) / 65535 : c / 255;
+      attrs[def.attr] = Math.round(norm * 1000) / 10;
+    }
+    if (Object.keys(attrs).length > 0) {
+      out.attrs = attrs;
     }
   }
 

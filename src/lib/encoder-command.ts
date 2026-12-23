@@ -24,8 +24,8 @@ export function clampEncoderValue(
   maxOverride?: number,
 ): number {
   const lower = attrName.toLowerCase();
-  const isPan = lower.includes("pan");
-  const isTilt = lower.includes("tilt");
+  const isPan = lower === "pan";
+  const isTilt = lower === "tilt";
   const minVal =
     typeof minOverride === "number" && Number.isFinite(minOverride)
       ? minOverride
@@ -74,8 +74,8 @@ export function getMa2EncoderClickUnits(
   precision: "normal" | "fine" | "ultra",
 ): number {
   const lower = attrName.toLowerCase();
-  const isPan = lower.includes("pan");
-  const isTilt = lower.includes("tilt");
+  const isPan = lower === "pan";
+  const isTilt = lower === "tilt";
   const naturalRange = isPan ? 540 : isTilt ? 270 : 100;
 
   if (precision === "normal") {

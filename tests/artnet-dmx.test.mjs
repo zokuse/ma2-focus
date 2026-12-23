@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { ARTNET_OPCODE_DMX, parseArtDmxPacket } from "../server/artnet-listener.mjs";
 import {
   decodeFixtureDmx,
+  findMatchingPresetName,
+  parseMa2AttributePresetType,
   parseMa2ChannelFunctionRange,
+  parseMa2ChannelFunctionsList,
+  parseMa2ChannelSetsList,
   parseMa2ChannelTypesList,
   parseMa2FixtureTypesXml,
   parseMa2SubFixtureListProps,
@@ -222,15 +226,40 @@ test("parseMa2ChannelTypesList and parseMa2ChannelFunctionRange decode encrypted
 
   const parsedSharpy = parseMa2ChannelTypesList(sharpyList);
   assert.ok(parsedSharpy);
-  assert.deepEqual(parsedSharpy.channels, {
-    dim: 3,
-    pan: 10,
-    panFine: 11,
-    tilt: 12,
-    tiltFine: 13,
-  });
+  assert.equal(parsedSharpy.channels.dim, 3);
+  assert.equal(parsedSharpy.channels.pan, 10);
+  assert.equal(parsedSharpy.channels.panFine, 11);
+  assert.equal(parsedSharpy.channels.tilt, 12);
+  assert.equal(parsedSharpy.channels.tiltFine, 13);
+  assert.equal(parsedSharpy.channels.attributes?.length, 4);
+  assert.deepEqual(
+    parsedSharpy.channels.attributes?.map((a) => ({
+      attr: a.attr,
+      display: a.display,
+      preset: a.preset,
+    })),
+    [
+      { attr: "COLOR1", display: "C1", preset: "COLOR" },
+      { attr: "DIM", display: "Dim", preset: "DIMMER" },
+      { attr: "PAN", display: "Pan", preset: "POSITION" },
+      { attr: "TILT", display: "Tilt", preset: "POSITION" },
+    ],
+  );
   assert.equal(parsedSharpy.panChannelNo, 10);
   assert.equal(parsedSharpy.tiltChannelNo, 11);
+
+  // Verify live decoding populates per-attribute values (including non-Dim/Pan/Tilt)
+  const uni0 = new Uint8Array(512);
+  uni0[0] = 128; // COLOR1 (~50.2%)
+  uni0[2] = 255; // DIM (100%)
+  const decodedSharpy = decodeFixtureDmx(
+    { dmxUniverse: 1, dmxAddress: 1, dmxChannels: parsedSharpy.channels },
+    new Map([[0, uni0]]),
+    -1,
+  );
+  assert.ok(decodedSharpy);
+  assert.equal(decodedSharpy.attrs?.DIM, 100);
+  assert.ok(typeof decodedSharpy.attrs?.COLOR1 === "number" && decodedSharpy.attrs.COLOR1 > 49 && decodedSharpy.attrs.COLOR1 < 51);
 
   const stormyList = [
     "Executing : List",
@@ -242,12 +271,11 @@ test("parseMa2ChannelTypesList and parseMa2ChannelFunctionRange decode encrypted
   ].join("\n");
   const parsedStormy = parseMa2ChannelTypesList(stormyList);
   assert.ok(parsedStormy);
-  assert.deepEqual(parsedStormy.channels, {
-    red: 1,
-    green: 2,
-    blue: 3,
-    dim: 5,
-  });
+  assert.equal(parsedStormy.channels.red, 1);
+  assert.equal(parsedStormy.channels.green, 2);
+  assert.equal(parsedStormy.channels.blue, 3);
+  assert.equal(parsedStormy.channels.dim, 5);
+  assert.equal(parsedStormy.channels.attributes?.length, 4);
 
   // Verify reversed Pan range (270 -> -270) is preserved accurately
   const panFnList = [
@@ -298,4 +326,91 @@ test("decodeFixtureDmx falls back to virtual dimmer for RGB/CMY-only fixtures", 
   );
   assert.ok(withDim);
   assert.equal(withDim.dim, 0);
+});
+
+test("parseMa2AttributePresetType, ChannelFunctions, and ChannelSets match real MA2 output", () => {
+  const attrListOut = [
+    "Executing : List Attribute \"DIMMERCURVE\"",
+    "            LibraryName  ScreenName  EncoderGrouping  Universal  IdentifiedAs     EncoderResolution  Color",
+    "Attribute 2 DIMMERCURVE  Curve                        Off        Dimmer -> Curve  Normal             0 0 0",
+  ].join("\n");
+  assert.equal(parseMa2AttributePresetType(attrListOut), "DIMMER");
+
+  const cfOut = [
+    "Executing : List",
+    "                  No.  SubAttrib    Name          Wheel          From   To      FromDMX  ToDMX",
+    "ChannelFunction 1 1    COLOR1       Select        C1 - Select 1  0.00   50.00   0        127",
+    "ChannelFunction 2 2    COLOR1_SPIN  Spin 1..100%  None           50.00  100.00  128      255",
+  ].join("\n");
+  const cfs = parseMa2ChannelFunctionsList(cfOut);
+  assert.equal(cfs.length, 2);
+  assert.equal(cfs[0].no, 1);
+  assert.equal(cfs[0].name, "Select");
+
+  const csOut = [
+    "Executing : List",
+    "              No.  Name             From   To     FromDMX  ToDMX  SlotNo",
+    "ChannelSet  1 1    open             0.00   1.76   0        4      1",
+    "ChannelSet  2 2    open (2)         1.76   3.33   5        8      1",
+    "ChannelSet  3 3    red              3.33   4.90   9        12     2",
+  ].join("\n");
+  const sets = parseMa2ChannelSetsList(csOut);
+  assert.equal(sets.length, 3);
+  assert.deepEqual(sets[2], {
+    name: "red",
+    from: 3.33,
+    to: 4.9,
+    fromDmx: 9,
+    toDmx: 12,
+  });
+});
+
+test("parseMa2XmlExport extracts PresetValue map and findMatchingPresetName matches live Pan/Tilt", () => {
+  const xml = [
+    `<MA>`,
+    `  <Preset index="0" name="DS">`,
+    `    <Values><Channels>`,
+    `      <PresetValue Value="-1.0799999"><Channel fixture_id="101" attribute_name="PAN" /></PresetValue>`,
+    `      <PresetValue Value="48.911919"><Channel fixture_id="101" attribute_name="TILT" /></PresetValue>`,
+    `    </Channels></Values>`,
+    `  </Preset>`,
+    `  <Preset index="1" name="UP">`,
+    `    <Values><Channels>`,
+    `      <PresetValue Value="-1.3499999"><Channel fixture_id="101" attribute_name="PAN" /></PresetValue>`,
+    `      <PresetValue Value="101.15696"><Channel fixture_id="101" attribute_name="TILT" /></PresetValue>`,
+    `    </Channels></Values>`,
+    `  </Preset>`,
+    `</MA>`,
+  ].join("\n");
+  const parsed = parseMa2XmlExport(xml);
+  assert.equal(parsed.presets.length, 2);
+  assert.deepEqual(parsed.presets[1].values, {
+    "fixture:101": { PAN: -1.35, TILT: 101.16 },
+  });
+
+  const pool = parsed.presets.map((p) => ({
+    ...p,
+    occupied: true,
+    mode: "Selective",
+  }));
+
+  // Exact/rounded live DMX matches UP
+  assert.equal(
+    findMatchingPresetName(pool, "fixture:101", { pan: -1.3, tilt: 101.2 }, "PAN"),
+    "UP",
+  );
+  assert.equal(
+    findMatchingPresetName(pool, "fixture:101", { pan: -1.3, tilt: 101.2 }, "TILT"),
+    "UP",
+  );
+  // Leaving Tilt clears the preset name on both Pan and Tilt
+  assert.equal(
+    findMatchingPresetName(pool, "fixture:101", { pan: -1.3, tilt: 98.0 }, "PAN"),
+    undefined,
+  );
+  // Other fixture without stored values does not match
+  assert.equal(
+    findMatchingPresetName(pool, "fixture:999", { pan: -1.3, tilt: 101.2 }, "PAN"),
+    undefined,
+  );
 });

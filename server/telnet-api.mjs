@@ -5,7 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { translateTelnetErrorToPlainLanguage } from "../src/lib/plain-error-messages.ts";
 import {
+  parseMa2AttributePresetType,
   parseMa2ChannelFunctionRange,
+  parseMa2ChannelFunctionsList,
+  parseMa2ChannelSetsList,
   parseMa2ChannelTypesList,
   parseMa2FixtureTypesXml,
   parseMa2ListLines,
@@ -500,6 +503,15 @@ export async function runShowfileSync() {
               };
               let cachedFtHits = 0;
               let cachedOffsetHits = 0;
+              const attrPresetCache = new Map();
+              const isContinuousAttr = (a) =>
+                a === "PAN" ||
+                a === "TILT" ||
+                a === "DIM" ||
+                a === "FOCUS" ||
+                a === "ZOOM" ||
+                a.startsWith("COLORRGB") ||
+                a.startsWith("COLORCMY");
 
               // Fallback for encrypted manufacturer-library (.xmlp) FixtureTypes that grandMA2
               // writes inside `<Encrypted_ elementName="FixtureType">` during XML export.
@@ -590,6 +602,11 @@ export async function runShowfileSync() {
                         if (panRange) {
                           parsedMod.channels.panMinDeg = panRange.from;
                           parsedMod.channels.panMaxDeg = panRange.to;
+                          const panAttr = parsedMod.channels.attributes?.find((a) => a.attr === "PAN");
+                          if (panAttr) {
+                            panAttr.from = panRange.from;
+                            panAttr.to = panRange.to;
+                          }
                         }
                         await execTx("CD ..", { timeoutMs: 1200, allowSetupPrompt: true });
                       }
@@ -611,10 +628,82 @@ export async function runShowfileSync() {
                         if (tiltRange) {
                           parsedMod.channels.tiltMinDeg = tiltRange.from;
                           parsedMod.channels.tiltMaxDeg = tiltRange.to;
+                          const tiltAttr = parsedMod.channels.attributes?.find((a) => a.attr === "TILT");
+                          if (tiltAttr) {
+                            tiltAttr.from = tiltRange.from;
+                            tiltAttr.to = tiltRange.to;
+                          }
                         }
                         await execTx("CD ..", { timeoutMs: 1200, allowSetupPrompt: true });
                       }
                     }
+                    if (parsedMod.channels.attributes?.length) {
+                      const attrList = parsedMod.channels.attributes ?? [];
+                      // 1. Read exact grandMA2 PresetType tab for each unique attribute (e.g. DIMMERCURVE -> DIMMER)
+                      for (const attrDef of attrList) {
+                        if (attrPresetCache.has(attrDef.attr)) {
+                          const cachedPt = attrPresetCache.get(attrDef.attr);
+                          if (cachedPt) attrDef.preset = cachedPt;
+                          continue;
+                        }
+                        const ptRes = await execTx(`List Attribute "${attrDef.attr}"`, {
+                          timeoutMs: 1500,
+                          allowSetupPrompt: true,
+                        });
+                        const exactPt =
+                          ptRes.ok && ptRes.rawOutput
+                            ? parseMa2AttributePresetType(ptRes.rawOutput)
+                            : null;
+                        attrPresetCache.set(attrDef.attr, exactPt);
+                        if (exactPt) attrDef.preset = exactPt;
+                      }
+
+                      // 2. Read built-in ChannelSets (e.g. COLOR1: open, red, green...) for discrete attributes
+                      for (const attrDef of attrList) {
+                        if (isContinuousAttr(attrDef.attr)) continue;
+                        const ctNo = parsedMod.channelNoByAttr?.[attrDef.attr];
+                        if (!ctNo) continue;
+                        const enterCt = await execTx(`CD ${ctNo}`, {
+                          timeoutMs: 1500,
+                          allowSetupPrompt: true,
+                        });
+                        if (!enterCt.ok || enterCt.errorMessage) continue;
+                        const cfListRes = await execTx("List", {
+                          timeoutMs: 1800,
+                          allowSetupPrompt: true,
+                        });
+                        const cfs =
+                          cfListRes.ok && cfListRes.rawOutput
+                            ? parseMa2ChannelFunctionsList(cfListRes.rawOutput)
+                            : [];
+                        const collectedSets = [];
+                        for (const cf of cfs.slice(0, 6)) {
+                          if (collectedSets.length >= 64) break;
+                          const enterCf = await execTx(`CD ${cf.no}`, {
+                            timeoutMs: 1200,
+                            allowSetupPrompt: true,
+                          });
+                          if (!enterCf.ok || enterCf.errorMessage) continue;
+                          const csRes = await execTx("List", {
+                            timeoutMs: 1800,
+                            allowSetupPrompt: true,
+                          });
+                          if (csRes.ok && csRes.rawOutput) {
+                            const sets = parseMa2ChannelSetsList(csRes.rawOutput);
+                            for (const s of sets) {
+                              if (collectedSets.length >= 64) break;
+                              collectedSets.push(s);
+                            }
+                          }
+                          await execTx("CD ..", { timeoutMs: 1200, allowSetupPrompt: true });
+                        }
+                        if (collectedSets.length > 0) {
+                          attrDef.sets = collectedSets;
+                        }
+                        await execTx("CD ..", { timeoutMs: 1200, allowSetupPrompt: true });
+                      }
+                    }
+
                     telnetFixtureTypeMap.set(`#${ftNo}`, parsedMod.channels);
                     preFtMap.set(`#${ftNo}`, parsedMod.channels);
                     if (ftKey) {
@@ -872,6 +961,23 @@ export async function runShowfileSync() {
 
       const primaryLayout = layoutsWithFixtures[0] ?? null;
       const fixtures = primaryLayout?.fixtures ?? [];
+      const layoutFixKeys = new Set(
+        fixtures.map((f) => `${f.kind ?? "fixture"}:${f.id}`),
+      );
+      const offLayoutStubs = [];
+      if (parsedPatch && parsedPatch.patchNames.size > 0) {
+        for (const [compositeKey, meta] of parsedPatch.patchNames.entries()) {
+          if (layoutFixKeys.has(compositeKey)) continue;
+          offLayoutStubs.push({
+            id: meta.id,
+            kind: meta.kind,
+            name: meta.name,
+            x: 0,
+            y: 0,
+          });
+        }
+      }
+      const patchFixtures = mergePatchNames(offLayoutStubs);
 
       // 2. Fallback to Telnet `List` over LAN when local XML export isn't accessible
       let textFixtures = [];
@@ -941,6 +1047,7 @@ export async function runShowfileSync() {
         groupsOk,
         presetsOk,
         fixtures,
+        patchFixtures,
         textFixtures,
         groups,
         presets,

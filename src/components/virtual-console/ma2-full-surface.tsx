@@ -149,8 +149,10 @@ export function Ma2FullSurface({
   const selectedFixtureKeysRef = useRef<string[]>([]);
   const presetTypeRef = useRef<string>(presetType);
   useEffect(() => {
-    showfileFixturesRef.current = showfile.layouts[0]?.fixtures ?? [];
-  }, [showfile.layouts]);
+    const lay = showfile.layouts[0]?.fixtures ?? [];
+    const extra = showfile.patchFixtures ?? [];
+    showfileFixturesRef.current = extra.length > 0 ? [...lay, ...extra] : lay;
+  }, [showfile.layouts, showfile.patchFixtures]);
   useEffect(() => {
     activeFixtureKeyRef.current = activeFixtureKey;
   }, [activeFixtureKey]);
@@ -293,6 +295,20 @@ export function Ma2FullSurface({
               a.color !== b.color
             ) {
               return { active: isActive, fixtures: decoded };
+            }
+            const aAttrs = a.attrs;
+            const bAttrs = b.attrs;
+            if (aAttrs || bAttrs) {
+              const aKeys = aAttrs ? Object.keys(aAttrs) : [];
+              const bKeys = bAttrs ? Object.keys(bAttrs) : [];
+              if (aKeys.length !== bKeys.length) {
+                return { active: isActive, fixtures: decoded };
+              }
+              for (const ak of bKeys) {
+                if (!aAttrs || aAttrs[ak] !== bAttrs?.[ak]) {
+                  return { active: isActive, fixtures: decoded };
+                }
+              }
             }
           }
           return prev;
@@ -444,9 +460,13 @@ export function Ma2FullSurface({
             setSelectedFixtureKeys(grp.fixtureKeys);
             setActiveFixtureKey(null);
             if (liveDmx.active && liveDmx.fixtures[grp.fixtureKeys[0]]) {
-              const focusedFix = (showfile.layouts[0]?.fixtures ?? []).find(
-                (f) => getFixtureKey(f) === grp.fixtureKeys![0],
-              );
+              const focusedFix =
+                (showfile.layouts[0]?.fixtures ?? []).find(
+                  (f) => getFixtureKey(f) === grp.fixtureKeys![0],
+                ) ??
+                (showfile.patchFixtures ?? []).find(
+                  (f) => getFixtureKey(f) === grp.fixtureKeys![0],
+                );
               applyLivePanTiltToControls(
                 focusedFix,
                 liveDmx.fixtures[grp.fixtureKeys[0]],
@@ -517,9 +537,13 @@ export function Ma2FullSurface({
           setSelectedFixtureKeys(preset.fixtureKeys);
           setActiveFixtureKey(null);
           if (liveDmx.active && liveDmx.fixtures[preset.fixtureKeys[0]]) {
-            const focusedFix = (showfile.layouts[0]?.fixtures ?? []).find(
-              (f) => getFixtureKey(f) === preset.fixtureKeys![0],
-            );
+            const focusedFix =
+              (showfile.layouts[0]?.fixtures ?? []).find(
+                (f) => getFixtureKey(f) === preset.fixtureKeys![0],
+              ) ??
+              (showfile.patchFixtures ?? []).find(
+                (f) => getFixtureKey(f) === preset.fixtureKeys![0],
+              );
             applyLivePanTiltToControls(
               focusedFix,
               liveDmx.fixtures[preset.fixtureKeys[0]],
@@ -552,6 +576,7 @@ export function Ma2FullSurface({
       showfile.groups,
       showfile.positionPresets,
       showfile.layouts,
+      showfile.patchFixtures,
       liveDmx,
       applyLivePanTiltToControls,
     ],
@@ -620,6 +645,9 @@ export function Ma2FullSurface({
   const applySyncedShowfileData = useCallback(
     (data: Record<string, unknown>, labelPrefix = "Sync") => {
       const fetchedFixtures = (data.fixtures ?? []) as RigFixture[];
+      const fetchedPatchFixtures = Array.isArray(data.patchFixtures)
+        ? (data.patchFixtures as RigFixture[])
+        : undefined;
       const textFixtures = (data.textFixtures ?? []) as Array<{
         id: number;
         name: string;
@@ -633,6 +661,7 @@ export function Ma2FullSurface({
         id: number;
         name: string;
         fixtureKeys?: string[];
+        values?: Record<string, Record<string, number>>;
       }>;
       const fetchedLayouts = (data.layouts ?? []) as Array<{
         id: number;
@@ -685,6 +714,7 @@ export function Ma2FullSurface({
               occupied: true,
               mode: "Selective",
               ...(fp.fixtureKeys?.length ? { fixtureKeys: fp.fixtureKeys } : {}),
+              ...(fp.values ? { values: fp.values } : {}),
             });
           }
           nextPresets = Array.from(syncedPresetMap.values()).sort(
@@ -769,6 +799,12 @@ export function Ma2FullSurface({
           showfileName: nextShowfileName ?? prev.showfileName,
           syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
           layouts: nextLayouts,
+          patchFixtures:
+            fetchedPatchFixtures !== undefined
+              ? fetchedPatchFixtures
+              : showChanged
+                ? []
+                : prev.patchFixtures,
           groups: nextGroups,
           positionPresets: nextPresets,
         };
@@ -939,13 +975,23 @@ export function Ma2FullSurface({
       setActiveFixtureKey(nextActive);
       const focusedKey = nextActive ?? keys[0] ?? null;
       if (liveDmx.active && focusedKey && liveDmx.fixtures[focusedKey]) {
-        const focusedFix = (showfile.layouts[0]?.fixtures ?? []).find(
-          (f) => getFixtureKey(f) === focusedKey,
-        );
+        const focusedFix =
+          (showfile.layouts[0]?.fixtures ?? []).find(
+            (f) => getFixtureKey(f) === focusedKey,
+          ) ??
+          (showfile.patchFixtures ?? []).find(
+            (f) => getFixtureKey(f) === focusedKey,
+          );
         applyLivePanTiltToControls(focusedFix, liveDmx.fixtures[focusedKey]);
       }
     },
-    [activeFixtureKey, liveDmx, showfile.layouts, applyLivePanTiltToControls],
+    [
+      activeFixtureKey,
+      liveDmx,
+      showfile.layouts,
+      showfile.patchFixtures,
+      applyLivePanTiltToControls,
+    ],
   );
 
   const handleStepSelection = useCallback(
@@ -1144,33 +1190,37 @@ export function Ma2FullSurface({
       setPanTilt((prev) => ({ ...prev, tiltInverted: !prev.tiltInverted })),
     onEncoderStep: (key, label, attrName, deltaNorm, nextVal) => {
       markProgrammerActive();
-      if (attrName === "Pan" || attrName === "Tilt") {
+      const lowerAttr = attrName.toLowerCase();
+      const isPan = lowerAttr === "pan";
+      const isTilt = lowerAttr === "tilt";
+      const offsetKey = isPan ? "Pan" : isTilt ? "Tilt" : attrName.toUpperCase();
+      if (isPan || isTilt) {
         lastManualPosEditMsRef.current = Date.now();
       }
       setEncoderValues((prev) => ({
         ...prev,
         [key]: nextVal,
-        ...(presetType === "POSITION" && attrName === "Pan" ? { pan: nextVal } : {}),
-        ...(presetType === "POSITION" && attrName === "Tilt" ? { tilt: nextVal } : {}),
+        ...(isPan ? { pan: nextVal } : {}),
+        ...(isTilt ? { tilt: nextVal } : {}),
       }));
       const clicks = deltaNorm * MA2_ENCODER_CLICKS_PER_REV;
       const deltaUnits = clicks * getMa2EncoderClickUnits(attrName, precision);
       setAttrOffsets((prev) => ({
         ...prev,
-        [attrName]: Math.round(
-          clampEncoderValue(attrName, (prev[attrName] ?? 0) + deltaUnits) * 100,
+        [offsetKey]: Math.round(
+          clampEncoderValue(attrName, (prev[offsetKey] ?? 0) + deltaUnits) * 100,
         ) / 100,
       }));
-      if (presetType === "POSITION" && (attrName === "Pan" || attrName === "Tilt")) {
+      if (isPan || isTilt) {
         setPanTilt((prev) => ({
           ...prev,
-          ...(attrName === "Pan"
+          ...(isPan
             ? { pan: Math.max(-1, Math.min(1, prev.pan + deltaNorm * 2)) }
             : { tilt: Math.max(-1, Math.min(1, prev.tilt + deltaNorm * 2)) }),
         }));
       }
       deltaAccRef.current?.push(
-        `attr:${attrName}`,
+        `attr:${offsetKey}`,
         deltaUnits,
         { label, attrName },
         (sumDelta, meta) => {
@@ -1179,19 +1229,23 @@ export function Ma2FullSurface({
       );
     },
     onEncoderReset: (key, label, attrName) => {
-      const attrKey = `attr:${attrName}`;
+      const lowerAttr = attrName.toLowerCase();
+      const isPan = lowerAttr === "pan";
+      const isTilt = lowerAttr === "tilt";
+      const offsetKey = isPan ? "Pan" : isTilt ? "Tilt" : attrName.toUpperCase();
+      const attrKey = `attr:${offsetKey}`;
       pendingAttrDeltaRef.current.delete(attrKey);
       deltaAccRef.current?.clearKey(attrKey);
-      setAttrOffsets((prev) => ({ ...prev, [attrName]: 0 }));
+      setAttrOffsets((prev) => ({ ...prev, [offsetKey]: 0 }));
       setEncoderValues((prev) => ({
         ...prev,
         [key]: 0.5,
-        ...(attrName === "Pan" ? { pan: 0.5, ...(presetType === "POSITION" ? { "enc-1": 0.5 } : {}) } : {}),
-        ...(attrName === "Tilt" ? { tilt: 0.5, ...(presetType === "POSITION" ? { "enc-2": 0.5 } : {}) } : {}),
+        ...(isPan ? { pan: 0.5, ...(presetType === "POSITION" ? { "enc-1": 0.5 } : {}) } : {}),
+        ...(isTilt ? { tilt: 0.5, ...(presetType === "POSITION" ? { "enc-2": 0.5 } : {}) } : {}),
       }));
-      if (attrName === "Pan") {
+      if (isPan) {
         setPanTilt((prev) => ({ ...prev, pan: 0 }));
-      } else if (attrName === "Tilt") {
+      } else if (isTilt) {
         setPanTilt((prev) => ({ ...prev, tilt: 0 }));
       }
       void sendImmediate(`Reset ${label}`, `Attribute "${attrName}" At 0`);

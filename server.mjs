@@ -177,7 +177,7 @@ server.listen(port, host, () => {
       discoveryHandle = startLanDiscovery({
         httpPort: port,
         discoveryPort,
-        appVersion: process.env.VMA2_APP_VERSION || "1.2.0",
+        appVersion: process.env.VMA2_APP_VERSION || "1.3.0",
         authRequired: Boolean((process.env.VMA2_API_TOKEN || "").trim()),
       });
     }
