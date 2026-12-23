@@ -856,37 +856,36 @@ export function Ma2MobileNav({
         })}
       </div>
 
-      {/* Status button (MA2 + Art-Net DMX stacked) opens Koneksi / Cmd / Log modal */}
+      {/* Option B ambient status readout (MA2 + DMX OFF/LIVE) — opens Koneksi / Cmd / Log modal */}
       <button
         type="button"
         onClick={onOpenSettings}
         aria-label="Pengaturan Koneksi dan Command Line"
         title={`${statusLabel} · Art-Net ${artnetActive ? "LIVE" : "OFF"} — Koneksi / Command Line / Riwayat`}
-        className={`flex h-[40px] shrink-0 flex-col items-start justify-center gap-0.5 rounded-[5px] border px-2 text-[9px] font-bold leading-none tracking-wide transition-colors ${
-          statusTone === "offline"
-            ? "border-red-500/80 bg-red-950/75 text-red-200"
-            : statusTone === "sim"
-              ? "border-amber-500/60 bg-amber-950/40 text-amber-200"
-              : statusTone === "reconnecting"
-                ? "border-amber-400/70 bg-amber-950/50 text-amber-100"
-                : "border-emerald-500/50 bg-[#0c1510] text-emerald-200"
-        }`}
+        className="flex h-[40px] shrink-0 cursor-pointer flex-col items-end justify-center gap-0.5 rounded-[5px] px-1.5 leading-tight transition-colors hover:bg-white/5"
       >
-        <span className="flex items-center gap-1">
+        <span
+          className={`flex items-center gap-1 text-[10px] font-bold tracking-wide ${
+            statusTone === "offline"
+              ? "text-red-400"
+              : statusTone === "connected"
+                ? "text-emerald-300"
+                : "text-amber-300"
+          }`}
+        >
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_COLOR[statusTone]}`} />
           <span>{statusLabel}</span>
         </span>
         <span
-          className={`flex items-center gap-1 ${
-            artnetActive ? "" : "text-zinc-500"
+          className={`text-[9px] font-semibold uppercase tracking-wider ${
+            artnetActive
+              ? "text-emerald-400/90"
+              : statusTone === "offline"
+                ? "text-zinc-500"
+                : "text-amber-400"
           }`}
         >
-          <span
-            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-              artnetActive ? "bg-emerald-400" : "bg-zinc-600"
-            }`}
-          />
-          <span>DMX</span>
+          {artnetActive ? "DMX" : statusTone === "offline" ? "NO DMX" : "DMX OFF"}
         </span>
       </button>
 
@@ -941,35 +940,44 @@ export function Ma2Sidebar({
         onClick={onOpenSettings}
         title={`${statusLabel} · Art-Net ${artnetActive ? "LIVE" : "OFF"} — Tap untuk Koneksi / Command Line / Log`}
         aria-label={`${statusLabel} dan Art-Net ${artnetActive ? "aktif" : "mati"} — Buka Koneksi dan Command Line`}
-        className={`flex h-[13%] min-h-[44px] w-full flex-col items-center justify-center gap-0.5 rounded-[5px] border px-1 transition-colors ${
+        className={`flex h-[13%] min-h-[44px] w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[5px] border px-1 transition-colors ${
           statusTone === "offline"
             ? "border-red-500/80 bg-red-950/70 hover:bg-red-900/70"
             : statusTone === "sim"
               ? "border-amber-500/65 bg-amber-950/35 hover:bg-amber-900/40"
               : statusTone === "reconnecting"
                 ? "border-amber-400/75 bg-amber-950/45 hover:bg-amber-900/50"
-                : "border-[#9A6414] bg-[#100e06] hover:bg-[#1e1908]"
+                : artnetActive
+                  ? "border-emerald-500/50 bg-[#07110c] hover:bg-[#0c1c14]"
+                  : "border-amber-500/65 bg-[#120e05] hover:bg-[#1e1708]"
         }`}
       >
         <span className="font-mono text-[clamp(13px,1.55vw,21px)] leading-none text-[#f59e0b]">
           {clock}
         </span>
-        <span className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[clamp(8px,0.72vw,9.5px)] font-bold uppercase leading-none tracking-wide text-neutral-300">
-          <span className="flex items-center gap-0.5">
+        <span className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[clamp(8px,0.72vw,9.5px)] font-bold uppercase leading-none tracking-wide">
+          <span
+            className={`flex items-center gap-0.5 ${
+              statusTone === "offline"
+                ? "text-red-400"
+                : statusTone === "connected"
+                  ? "text-emerald-300"
+                  : "text-amber-300"
+            }`}
+          >
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_COLOR[statusTone]}`} />
             <span>{statusLabel}</span>
           </span>
           <span
-            className={`flex items-center gap-0.5 ${
-              artnetActive ? "text-neutral-300" : "text-zinc-500"
-            }`}
+            className={
+              artnetActive
+                ? "text-emerald-400/90"
+                : statusTone === "offline"
+                  ? "text-zinc-500"
+                  : "text-amber-400"
+            }
           >
-            <span
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                artnetActive ? "bg-emerald-400" : "bg-zinc-600"
-              }`}
-            />
-            <span>DMX</span>
+            {artnetActive ? "DMX" : statusTone === "offline" ? "NO DMX" : "DMX OFF"}
           </span>
         </span>
       </button>

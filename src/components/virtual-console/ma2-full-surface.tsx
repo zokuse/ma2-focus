@@ -1401,12 +1401,14 @@ export function Ma2FullSurface({
         <div
           className={`ma2-stage-frame mx-auto flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl border bg-black p-1.5 sm:p-2 transition-colors ${
             statusTone === "offline"
-              ? "border-red-500/80 shadow-[0_0_28px_rgba(239,68,68,0.2)]"
+              ? "border-red-500/80 shadow-[0_0_24px_rgba(239,68,68,0.18)]"
               : statusTone === "reconnecting"
-                ? "border-amber-400/75 shadow-[0_0_24px_rgba(251,191,36,0.16)]"
+                ? "border-amber-400/75 shadow-[0_0_20px_rgba(251,191,36,0.14)]"
                 : statusTone === "sim"
-                  ? "border-dashed border-amber-500/60 shadow-[0_0_32px_rgba(245,158,11,0.06)]"
-                  : "border-[#7c4d0d] shadow-[0_0_40px_rgba(245,158,11,0.06)]"
+                  ? "border-dashed border-amber-500/60"
+                  : liveDmx.active
+                    ? "border-emerald-500/55 shadow-[inset_0_0_0_1px_rgba(16,185,129,0.14)]"
+                    : "border-amber-500/70 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.14)]"
           }`}
         >
           <div className="flex flex-1 min-h-0 gap-1.5 sm:gap-2">
