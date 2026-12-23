@@ -513,9 +513,8 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             <Ma2KeyButton label="Highlt" active={activeToggles["highlight"]} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")} />
             <Ma2KeyButton label="Solo" active={activeToggles["solo"]} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")} />
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             <Ma2KeyButton label="Prev" locked={locked} className="min-h-[40px]" onPress={() => ctrl.onStepSelection?.(-1)} />
-            <Ma2KeyButton label="Set" locked={locked} className="min-h-[40px]" onPress={() => ctrl.onImmediateCommand("Set", "Set")} />
             <Ma2KeyButton label="Next" locked={locked} className="min-h-[40px]" onPress={() => ctrl.onStepSelection?.(1)} />
           </div>
         </div>
@@ -523,8 +522,8 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         <div
           className={`grid gap-1 ${
             isPhoneLandscape
-              ? "h-[34px] shrink-0 grid-cols-[repeat(6,1fr)_1.35fr_repeat(6,1fr)]"
-              : "md:h-[11%] grid-cols-[repeat(6,1fr)_1.4fr_repeat(6,1fr)]"
+              ? "h-[34px] shrink-0 grid-cols-[repeat(6,1fr)_1.35fr_repeat(5,1fr)]"
+              : "md:h-[11%] grid-cols-[repeat(6,1fr)_1.4fr_repeat(5,1fr)]"
           }`}
         >
           <Ma2KeyButton label="Normal" active={ctrl.precision === "normal"} locked={locked} className="min-h-0" onPress={() => ctrl.onChangePrecision("normal")} />
@@ -548,7 +547,6 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           <Ma2KeyButton label="Highlt" active={activeToggles["highlight"]} locked={locked} className="min-h-0" onPress={() => ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")} />
           <Ma2KeyButton label="Solo" active={activeToggles["solo"]} locked={locked} className="min-h-0" onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")} />
           <Ma2KeyButton label="Prev" locked={locked} className="min-h-0" onPress={() => ctrl.onStepSelection?.(-1)} />
-          <Ma2KeyButton label="Set" locked={locked} className="min-h-0" onPress={() => ctrl.onImmediateCommand("Set", "Set")} />
           <Ma2KeyButton label="Next" locked={locked} className="min-h-0" onPress={() => ctrl.onStepSelection?.(1)} />
         </div>
       )}
