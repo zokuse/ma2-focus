@@ -1,5 +1,6 @@
 /* global process, console, setTimeout, __dirname */
 import http from "node:http";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +31,20 @@ function getLanUrls(listenPort) {
 }
 
 const distDir = resolveDistDir();
+if (!process.env.VMA2_BUILD_ID) {
+  try {
+    const htmlPath = path.join(distDir, "index.html");
+    if (fs.existsSync(htmlPath)) {
+      process.env.VMA2_BUILD_ID = crypto
+        .createHash("sha256")
+        .update(fs.readFileSync(htmlPath))
+        .digest("hex")
+        .slice(0, 12);
+    }
+  } catch {
+    // ignore if dist/index.html unavailable
+  }
+}
 const rawPort = Number(process.env.PORT || 3000);
 const port =
   Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535

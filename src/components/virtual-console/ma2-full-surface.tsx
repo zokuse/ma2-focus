@@ -138,6 +138,9 @@ export function Ma2FullSurface({
   );
   const [attrOffsets, setAttrOffsets] = useState<Record<string, number>>({});
   const [encoderResetNonce, setEncoderResetNonce] = useState(0);
+  const [serverUpdateAvailable, setServerUpdateAvailable] = useState(false);
+  const initialBuildIdRef = useRef<string | null>(null);
+  const showfileVersionRef = useRef<number>(0);
   const [liveDmx, setLiveDmx] = useState<{
     active: boolean;
     fixtures: Record<string, FixtureLiveDmx>;
@@ -663,6 +666,18 @@ export function Ma2FullSurface({
         fixtureKeys?: string[];
         values?: Record<string, Record<string, number>>;
       }>;
+      const fetchedPresetsByTab =
+        data.presetsByTab && typeof data.presetsByTab === "object"
+          ? (data.presetsByTab as Record<
+              string,
+              Array<{
+                id: number;
+                name: string;
+                fixtureKeys?: string[];
+                values?: Record<string, Record<string, number>>;
+              }>
+            >)
+          : undefined;
       const fetchedLayouts = (data.layouts ?? []) as Array<{
         id: number;
         name: string;
@@ -794,6 +809,24 @@ export function Ma2FullSurface({
           nextLayouts = prev.layouts;
         }
 
+        const nextPresetsByTab: ShowfileData["presetsByTab"] = fetchedPresetsByTab
+          ? Object.fromEntries(
+              Object.entries(fetchedPresetsByTab).map(([tab, list]) => [
+                tab,
+                list.map((fp) => ({
+                  id: fp.id,
+                  name: fp.name,
+                  occupied: true,
+                  mode: "Selective" as const,
+                  ...(fp.fixtureKeys?.length ? { fixtureKeys: fp.fixtureKeys } : {}),
+                  ...(fp.values ? { values: fp.values } : {}),
+                })),
+              ]),
+            )
+          : showChanged
+            ? undefined
+            : prev.presetsByTab;
+
         return {
           source: "telnet",
           showfileName: nextShowfileName ?? prev.showfileName,
@@ -807,6 +840,7 @@ export function Ma2FullSurface({
                 : prev.patchFixtures,
           groups: nextGroups,
           positionPresets: nextPresets,
+          presetsByTab: nextPresetsByTab,
         };
       });
 
@@ -919,9 +953,21 @@ export function Ma2FullSurface({
             ok?: boolean;
             available?: boolean;
             syncing?: boolean;
+            version?: number;
+            buildId?: string | null;
             showfile?: Record<string, unknown> | null;
           };
           if (cancelled) return;
+          if (payload.buildId) {
+            if (!initialBuildIdRef.current) {
+              initialBuildIdRef.current = payload.buildId;
+            } else if (initialBuildIdRef.current !== payload.buildId) {
+              setServerUpdateAvailable(true);
+            }
+          }
+          if (typeof payload.version === "number") {
+            showfileVersionRef.current = payload.version;
+          }
           if (payload.available && payload.showfile) {
             applySyncedShowfileData(payload.showfile, "Cached");
             return;
@@ -948,6 +994,68 @@ export function Ma2FullSurface({
       cancelled = true;
     };
   }, [isRealConnected, apiToken, onAuthRequired, applySyncedShowfileData, handleSyncFromTelnet]);
+
+  // Lightweight meta check (every 30s & on tab focus): detects server build updates
+  // and auto-applies new showfile cache if the operator switched showfile on grandMA2.
+  useEffect(() => {
+    if (!isRealConnected) return;
+    let cancelled = false;
+    const headers: Record<string, string> = {};
+    if (apiToken) headers["Authorization"] = `Bearer ${apiToken}`;
+
+    const checkMeta = async () => {
+      if (cancelled || document.visibilityState === "hidden") return;
+      try {
+        const res = await fetch("/api/showfile?meta=1", { headers });
+        if (!res.ok || cancelled) return;
+        const meta = (await res.json()) as {
+          available?: boolean;
+          version?: number;
+          buildId?: string | null;
+        };
+        if (cancelled) return;
+        if (meta.buildId) {
+          if (!initialBuildIdRef.current) {
+            initialBuildIdRef.current = meta.buildId;
+          } else if (initialBuildIdRef.current !== meta.buildId) {
+            setServerUpdateAvailable(true);
+          }
+        }
+        if (
+          meta.available &&
+          typeof meta.version === "number" &&
+          meta.version > showfileVersionRef.current
+        ) {
+          const fullRes = await fetch("/api/showfile", { headers });
+          if (!fullRes.ok || cancelled) return;
+          const full = (await fullRes.json()) as {
+            version?: number;
+            showfile?: Record<string, unknown> | null;
+          };
+          if (cancelled) return;
+          if (typeof full.version === "number") {
+            showfileVersionRef.current = full.version;
+          }
+          if (full.showfile) {
+            applySyncedShowfileData(full.showfile, "Auto-Resync");
+          }
+        }
+      } catch {
+        // ignore transient network failure
+      }
+    };
+
+    const intervalId = window.setInterval(() => void checkMeta(), 30_000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") void checkMeta();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [isRealConnected, apiToken, applySyncedShowfileData]);
 
   const handleOpenStoreDialog = useCallback(
     (presetId: number, mode: StoreDialogActionMode) => {
@@ -1268,6 +1376,15 @@ export function Ma2FullSurface({
 
   return (
     <div className="ma2-app-shell flex w-full flex-col bg-black">
+      {serverUpdateAvailable ? (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="w-full shrink-0 cursor-pointer border-b border-[#fde047] bg-[#facc15] px-3 py-1 text-center text-xs font-semibold text-black hover:bg-[#fde047]"
+        >
+          Versi server baru tersedia — Tap untuk Reload
+        </button>
+      ) : null}
       {/* Compact single-row mobile nav (< 768px portrait HP) */}
       <Ma2MobileNav
         activePage={activePage}

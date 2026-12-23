@@ -74,6 +74,7 @@ try {
     "--platform=node",
     "--format=cjs",
     "--target=node22",
+    "--log-override:empty-import-meta=silent",
     `--outfile=${serverOut}`,
   ]);
 

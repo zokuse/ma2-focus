@@ -189,6 +189,7 @@ interface Ma2RotaryEncoderProps {
   subLabel?: string;
   valueLabel?: string;
   hintLabel?: string;
+  onHintPress?: () => void;
   value: number;
   precision?: EncoderPrecision;
   locked?: boolean;
@@ -204,6 +205,7 @@ export function Ma2RotaryEncoder({
   subLabel,
   valueLabel,
   hintLabel,
+  onHintPress,
   value,
   precision = "normal",
   locked = false,
@@ -455,15 +457,33 @@ export function Ma2RotaryEncoder({
           className="ma2-enc-oled flex h-[86%] w-[86%] flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-center"
         >
           {subLabel || label ? (
-            <span
-              className={`max-w-full truncate uppercase tracking-[0.16em] leading-none ${
-                subLabel
-                  ? "text-[clamp(10px,1.05vw,13px)] font-semibold text-neutral-400"
-                  : "text-[clamp(9px,0.88vw,11px)] font-medium text-neutral-400"
-              }`}
-            >
-              {subLabel ? subLabel : label}
-            </span>
+            onHintPress && !locked && !empty ? (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onHintPress();
+                }}
+                className={`pointer-events-auto max-w-full truncate cursor-pointer uppercase tracking-[0.16em] leading-none hover:text-[#fde047] transition-colors ${
+                  subLabel
+                    ? "text-[clamp(10px,1.05vw,13px)] font-semibold text-neutral-400"
+                    : "text-[clamp(9px,0.88vw,11px)] font-medium text-neutral-400"
+                }`}
+              >
+                {subLabel ? subLabel : label}
+              </button>
+            ) : (
+              <span
+                className={`max-w-full truncate uppercase tracking-[0.16em] leading-none ${
+                  subLabel
+                    ? "text-[clamp(10px,1.05vw,13px)] font-semibold text-neutral-400"
+                    : "text-[clamp(9px,0.88vw,11px)] font-medium text-neutral-400"
+                }`}
+              >
+                {subLabel ? subLabel : label}
+              </span>
+            )
           ) : null}
           {valueLabel ? (
             <span
@@ -475,9 +495,23 @@ export function Ma2RotaryEncoder({
             </span>
           ) : null}
           {hintLabel ? (
-            <span className="max-w-full truncate font-sans text-[clamp(10px,1vw,13px)] font-semibold leading-tight text-[#fde047]">
-              {hintLabel}
-            </span>
+            onHintPress && !locked && !empty ? (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onHintPress();
+                }}
+                className="pointer-events-auto max-w-full truncate cursor-pointer rounded px-1 font-sans text-[clamp(10px,1vw,13px)] font-semibold leading-tight text-[#fde047] hover:bg-[#fde047]/15 transition-colors"
+              >
+                {hintLabel}
+              </button>
+            ) : (
+              <span className="max-w-full truncate font-sans text-[clamp(10px,1vw,13px)] font-semibold leading-tight text-[#fde047]">
+                {hintLabel}
+              </span>
+            )
           ) : null}
         </div>
       </div>

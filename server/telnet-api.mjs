@@ -56,12 +56,43 @@ export function startTelnetAutoConnect({
 
   let stopped = false;
   let attempting = false;
+  let checkingShowfile = false;
+  let lastShowCheckMs = 0;
   let lastFailMsg = "";
 
   const tryConnect = async () => {
     if (stopped || attempting || manuallyDisconnected) return;
     const current = getTelnetStatus();
-    if (current.state === "connected") return;
+    if (current.state === "connected") {
+      // Lightweight periodic check (every 25s) for active showfile change in grandMA2
+      if (
+        !checkingShowfile &&
+        !inFlightSyncPromise &&
+        cachedShowfile?.showfileName &&
+        Date.now() - lastShowCheckMs >= 25_000
+      ) {
+        lastShowCheckMs = Date.now();
+        checkingShowfile = true;
+        try {
+          const lv = await execTelnetCommand("ListVar", { timeoutMs: 2000 });
+          if (lv.ok && lv.rawOutput) {
+            const m = lv.rawOutput.match(/\$SHOWFILE\s*=\s*"?([^"\r\n]+?)"?\s*$/im);
+            const liveShow = m ? m[1].trim() : "";
+            if (liveShow && liveShow !== cachedShowfile.showfileName) {
+              console.log(
+                `[SYNC] Showfile changed (${cachedShowfile.showfileName} -> ${liveShow}), auto-resyncing...`,
+              );
+              void runShowfileSync().catch(() => {});
+            }
+          }
+        } catch {
+          // ignore transient check failure
+        } finally {
+          checkingShowfile = false;
+        }
+      }
+      return;
+    }
 
     attempting = true;
     try {
@@ -406,6 +437,7 @@ export async function runShowfileSync() {
       let fixtureTypesXml = null;
       let presetsXml = null;
       let groupsXml = null;
+      const extraPresetXmlByTab = {};
       const exportedLayouts = [];
       const subFixturePropsMap = new Map();
       const telnetFixtureTypeMap = new Map();
@@ -856,6 +888,29 @@ export async function runShowfileSync() {
           presetsXml = await waitForAndConsumeXml(presetFiles, 2500);
         }
 
+        // Export other preset pools (1=Dimmer, 3=Gobo, 4=Color, 5=Beam, 6=Focus) for encoder preset-name hints
+        const extraPools = [
+          { pool: 1, tab: "DIMMER" },
+          { pool: 3, tab: "GOBO" },
+          { pool: 4, tab: "COLOR" },
+          { pool: 5, tab: "BEAM" },
+          { pool: 6, tab: "FOCUS" },
+        ];
+        for (const { pool, tab } of extraPools) {
+          const pTmp = `vma2_tmp_p${pool}_${syncId}`;
+          const pFiles = layoutFilesFor(pTmp);
+          removeFilesQuietly(pFiles);
+          const pRes = ensureAlive(
+            await execTx(`Export Preset ${pool}.1 Thru ${pool}.120 "${pTmp}" /noconfirm`, 2500),
+          );
+          if (pRes.ok) {
+            const pXml = await waitForAndConsumeXml(pFiles, 1500);
+            if (pXml) {
+              extraPresetXmlByTab[tab] = pXml;
+            }
+          }
+        }
+
         const groupName = `vma2_tmp_grp_${syncId}`;
         const groupFiles = layoutFilesFor(groupName);
         removeFilesQuietly(groupFiles);
@@ -881,6 +936,16 @@ export async function runShowfileSync() {
       }
       const parsedPresetsXml = presetsXml ? parseMa2XmlExport(presetsXml) : null;
       const parsedGroupsXml = groupsXml ? parseMa2XmlExport(groupsXml) : null;
+      const presetsByTab = {};
+      if (parsedPresetsXml?.presets?.length) {
+        presetsByTab.POSITION = parsedPresetsXml.presets;
+      }
+      for (const [tab, xml] of Object.entries(extraPresetXmlByTab)) {
+        const parsedPool = parseMa2XmlExport(xml);
+        if (parsedPool.presets.length > 0) {
+          presetsByTab[tab] = parsedPool.presets;
+        }
+      }
 
       if (!showfileName) {
         showfileName =
@@ -1051,6 +1116,7 @@ export async function runShowfileSync() {
         textFixtures,
         groups,
         presets,
+        presetsByTab,
         layouts,
         activePages,
       };
@@ -1086,7 +1152,9 @@ export async function runShowfileSync() {
 }
 
 export async function handleTelnetApi(req, res) {
-  const urlPath = (req.url || "").split("?")[0];
+  const fullUrl = req.url || "";
+  const urlPath = fullUrl.split("?")[0];
+  const isMetaOnly = /[?&]meta=1(?:&|$)/.test(fullUrl);
   if (urlPath !== "/api/telnet" && urlPath !== "/api/showfile") {
     return false;
   }
@@ -1112,7 +1180,8 @@ export async function handleTelnetApi(req, res) {
       syncing: inFlightSyncPromise !== null,
       cachedAt: cachedShowfileAt,
       version: cachedShowfileVersion,
-      showfile: cachedShowfile,
+      buildId: process.env.VMA2_BUILD_ID || null,
+      ...(isMetaOnly ? {} : { showfile: cachedShowfile }),
     });
     return true;
   }

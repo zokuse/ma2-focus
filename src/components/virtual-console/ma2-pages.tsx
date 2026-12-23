@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { X } from "lucide-react";
 import {
   Ma2KeyButton,
   Ma2PanTiltPad,
@@ -13,6 +14,7 @@ import {
   findMatchingPresetName,
   getFixtureKey,
   type FixtureChannelSet,
+  type Ma2PresetTab,
   type RigFixture,
   type ShowfileData,
 } from "@/lib/showfile-store";
@@ -201,6 +203,20 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
   const isPhonePortrait = useIsPhonePortrait();
   const isPhoneLandscape = useIsPhoneLandscape();
   const [attrPage, setAttrPage] = useState(0);
+  const [pickerSlot, setPickerSlot] = useState<{
+    attr: string;
+    display: string;
+    sets: FixtureChannelSet[];
+    activeValue?: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!pickerSlot) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPickerSlot(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pickerSlot]);
   const focusedLive = getFocusedLiveFixture(ctrl);
   const hasSelection = Boolean(focusedLive.key);
   const dynamicAttrs = focusedLive.fixture?.dmxChannels?.attributes;
@@ -328,15 +344,21 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           const liveNumericForSet =
             focusedLive.dmx?.attrs?.[slot.attr.toUpperCase()] ?? deltaNum;
           const activeSetMatch = findActiveChannelSet(slot.sets, liveNumericForSet);
+          const tabPresetPool =
+            ctrl.showfile?.presetsByTab?.[effectivePresetType as Ma2PresetTab] ??
+            (effectivePresetType === "POSITION"
+              ? ctrl.showfile?.positionPresets
+              : undefined);
           const presetMatchName =
             !activeSetMatch && !isFineSlot
               ? findMatchingPresetName(
-                  ctrl.showfile?.positionPresets,
+                  tabPresetPool,
                   focusedLive.key,
                   focusedLive.dmx,
                   slot.attr,
                 )
               : undefined;
+          const hasSetPicker = Boolean(slot.sets && slot.sets.length > 0 && !isFineSlot);
           const invertSign =
             (isPanSlot && panTilt.panInverted) ||
             (isTiltSlot && panTilt.tiltInverted)
@@ -355,6 +377,17 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 subLabel={slot.display}
                 valueLabel={valueLabel}
                 hintLabel={activeSetMatch?.name ?? presetMatchName}
+                onHintPress={
+                  hasSetPicker && slot.sets
+                    ? () =>
+                        setPickerSlot({
+                          attr: slot.attr,
+                          display: slot.display,
+                          sets: slot.sets!,
+                          activeValue: liveNumericForSet,
+                        })
+                    : undefined
+                }
                 value={
                   isPanSlot
                     ? (encoderValues.pan ?? 0.5)
@@ -390,6 +423,66 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           );
         })}
       </div>
+
+      {/* Minimal ChannelSet Picker Popup (only opens when tapping slot label inside encoder cap) */}
+      {pickerSlot ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pilih slot ${pickerSlot.display}`}
+          onClick={() => setPickerSlot(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex w-full max-w-[380px] flex-col gap-2.5 rounded-xl border border-[#9A6414] bg-[#0b0b0c] p-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#9A6414]/35 pb-2">
+              <span className="font-mono text-sm font-semibold tracking-wide text-[#fde047]">
+                {pickerSlot.display}
+              </span>
+              <button
+                type="button"
+                aria-label="Tutup"
+                onClick={() => setPickerSlot(null)}
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#9A6414]/50 text-neutral-300 hover:bg-[#1a160c] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="ma2-scroll grid max-h-[55vh] grid-cols-2 sm:grid-cols-3 gap-1.5 overflow-y-auto pr-0.5">
+              {pickerSlot.sets.map((s, si) => {
+                const isCurrent =
+                  pickerSlot.activeValue !== undefined &&
+                  pickerSlot.activeValue >= s.from - 0.05 &&
+                  pickerSlot.activeValue <= s.to + 0.05;
+                const targetVal = Math.round(((s.from + s.to) / 2) * 10) / 10;
+                return (
+                  <button
+                    key={`${s.name}-${s.fromDmx}-${si}`}
+                    type="button"
+                    onClick={() => {
+                      ctrl.onImmediateCommand(
+                        `${pickerSlot.display} → ${s.name}`,
+                        `Attribute "${pickerSlot.attr}" At ${targetVal}`,
+                      );
+                      setPickerSlot(null);
+                    }}
+                    className={`min-h-[38px] cursor-pointer truncate rounded-[6px] border px-2 py-1.5 text-center text-xs font-medium transition-colors ${
+                      isCurrent
+                        ? "border-[#fde047] bg-[#facc15] font-semibold text-black"
+                        : "border-[#9A6414]/55 bg-[#12110e] text-[#f5d08a] hover:bg-[#1f1a0f]"
+                    }`}
+                    title={`${s.name} (${targetVal.toFixed(1)})`}
+                  >
+                    {s.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Action Toolbar Row: balanced orphan-free rows on portrait phone */}
       {isPhonePortrait && !isPhoneLandscape ? (

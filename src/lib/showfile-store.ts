@@ -255,6 +255,8 @@ export interface ShowfileData {
   patchFixtures?: RigFixture[];
   groups: ShowGroupItem[];
   positionPresets: ShowPresetItem[];
+  /** Stored presets per PresetType tab (pools 1..6) for live preset-name hints on all encoder tabs. */
+  presetsByTab?: Partial<Record<Ma2PresetTab, ShowPresetItem[]>>;
 }
 
 export function createEmptyPositionPresets(count = 120): ShowPresetItem[] {
