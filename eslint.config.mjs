@@ -4,7 +4,15 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "node_modules/**", "tests/**"],
+    ignores: [
+      "dist/**",
+      "desktop/dist/**",
+      "android/dist/**",
+      "android/app/build/**",
+      "android/.gradle/**",
+      "node_modules/**",
+      "tests/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

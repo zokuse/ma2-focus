@@ -4,19 +4,11 @@ import {
   cleanTelnetText,
   parseListVarPages,
   parseMa2TelnetOutput,
-  stripTelnetIac,
+  sanitizeMa2QuotedText,
+  TelnetIacStripper,
 } from "../src/lib/telnet-protocol.ts";
 
 test("telnet-protocol", async (t) => {
-  await t.test("strips Telnet IAC negotiation bytes cleanly", () => {
-    const raw = Buffer.from([
-      0xff, 0xfb, 0x01,
-      0xff, 0xfd, 0x03,
-      ...Buffer.from("Please login !\r\n"),
-    ]);
-    assert.equal(stripTelnetIac(raw), "Please login !\r\n");
-  });
-
   await t.test("detects grandMA2 prompt and extracts execution reply", () => {
     const sample =
       "\x1b[32mExecuting : Go Executor 1.1\x1b[0m\r\nAdministrator[Fixture]> ";
@@ -51,5 +43,39 @@ test("telnet-protocol", async (t) => {
     );
     assert.equal(parsed.errorLine, "Error #14: OBJECT DOES NOT EXIST");
     assert.equal(parsed.prompt, "[Fixture]>");
+  });
+
+  await t.test("strips IAC sequences split across TCP chunks", () => {
+    const stripper = new TelnetIacStripper();
+    const part1 = stripper.process(Buffer.from([0x48, 0x69, 0xff, 0xfb]));
+    const part2 = stripper.process(Buffer.from([0x01, 0x21]));
+    assert.equal(part1 + part2, "Hi!");
+  });
+
+  await t.test("does not false-positive on [Setup] or Warning: in fixture names", () => {
+    const parsed = parseMa2TelnetOutput(
+      'List Fixture 1\r\n1 "[Setup] Front Wash"\r\nWarning: Partial selection\r\nAdministrator[Fixture]> ',
+      "List Fixture 1",
+    );
+    assert.equal(parsed.isSetupBlocked, false);
+    assert.equal(parsed.errorLine, null);
+    assert.equal(parsed.warningLine, "Warning: Partial selection");
+  });
+
+  await t.test("sanitizes quoted grandMA2 text against injection", () => {
+    assert.equal(
+      sanitizeMa2QuotedText('Lead";\r\nDelete Show\\ /nc'),
+      "Lead Delete Show /nc",
+    );
+  });
+
+  await t.test("recognizes nested EditSetup prompts (grandMA2 3.9.61)", () => {
+    const out = parseMa2TelnetOutput(
+      "Executing : ChangeDest 1\nEditSetup/Layers 4/BEAM 2/BEAM 1001 >",
+      "CD 1",
+    );
+    assert.equal(out.hasPrompt, true);
+    assert.equal(out.prompt, "EditSetup/Layers 4/BEAM 2/BEAM 1001 >");
+    assert.equal(out.isSetupBlocked, false);
   });
 });

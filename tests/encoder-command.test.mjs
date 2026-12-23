@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DeltaAccumulator,
-  formatMa2EncoderResolutionCommand,
+  formatEncoderValue,
   formatMa2RelativeAttributeCommand,
-  formatPanTiltRelativeCommand,
+  getMa2EncoderClickUnits,
 } from "../src/lib/encoder-command.ts";
 
 test("encoder-command", async (t) => {
@@ -17,22 +17,15 @@ test("encoder-command", async (t) => {
       formatMa2RelativeAttributeCommand("Pan", -4),
       'Attribute "Pan" At - 4',
     );
-    assert.equal(formatMa2RelativeAttributeCommand("Dim", 0.02), null);
-  });
-
-  await t.test("formats independent Pan/Tilt deltas without resetting the untouched axis", () => {
     assert.equal(
-      formatPanTiltRelativeCommand(3.2, 0),
-      'Attribute "Pan" At + 3.2',
+      formatMa2RelativeAttributeCommand("Dim", 0.02),
+      'Attribute "Dim" At + 0.02',
     );
     assert.equal(
-      formatPanTiltRelativeCommand(0, -1.5),
-      'Attribute "Tilt" At - 1.5',
+      formatMa2RelativeAttributeCommand("Pan", -0.05),
+      'Attribute "Pan" At - 0.05',
     );
-    assert.equal(
-      formatPanTiltRelativeCommand(2, -1),
-      'Attribute "Pan" At + 2; Attribute "Tilt" At - 1',
-    );
+    assert.equal(formatMa2RelativeAttributeCommand("Dim", 0.004), null);
   });
 
   await t.test("DeltaAccumulator sums rapid bursts instead of dropping intermediate deltas", async () => {
@@ -54,18 +47,50 @@ test("encoder-command", async (t) => {
     assert.equal(emitted[1].delta, 6.0);
   });
 
-  await t.test("formats grandMA2 Assign Attribute encoderresolution command", () => {
-    assert.equal(
-      formatMa2EncoderResolutionCommand("normal"),
-      "Assign Attribute * /encoderresolution=normal",
+  await t.test("DeltaAccumulator.clearKey cancels only the target attribute queue", async () => {
+    const acc = new DeltaAccumulator(25);
+    const emitted = [];
+
+    // Prime both channels so subsequent pushes queue into timers
+    acc.push("attr:Pan", 1.0, "Pan", (d, m) => emitted.push({ delta: d, meta: m }), 100);
+    acc.push("attr:Tilt", 1.0, "Tilt", (d, m) => emitted.push({ delta: d, meta: m }), 100);
+
+    // Queue pending deltas on both
+    acc.push("attr:Pan", 2.0, "Pan", (d, m) => emitted.push({ delta: d, meta: m }), 105);
+    acc.push("attr:Tilt", 3.0, "Tilt", (d, m) => emitted.push({ delta: d, meta: m }), 105);
+
+    // Reset Pan only — Tilt must still flush
+    acc.clearKey("attr:Pan");
+    await new Promise((r) => setTimeout(r, 45));
+    acc.clearAll();
+
+    assert.deepEqual(
+      emitted.map((e) => `${e.meta}:${e.delta}`),
+      ["Pan:1", "Tilt:1", "Tilt:3"],
     );
-    assert.equal(
-      formatMa2EncoderResolutionCommand("fine"),
-      "Assign Attribute * /encoderresolution=fine",
-    );
-    assert.equal(
-      formatMa2EncoderResolutionCommand("ultra"),
-      "Assign Attribute * /encoderresolution=ultra",
-    );
+  });
+
+  await t.test("formats encoder readouts as plain 1-decimal values with proper clamping", () => {
+    assert.equal(formatEncoderValue("Dim", 0), "0.0");
+    assert.equal(formatEncoderValue("Dim", 1), "1.0");
+    assert.equal(formatEncoderValue("Dim", 87.54), "87.5");
+    assert.equal(formatEncoderValue("Dim", 125), "100.0");
+    assert.equal(formatEncoderValue("Dim", -12), "0.0");
+    assert.equal(formatEncoderValue("Pan", -45.5), "-45.5");
+    assert.equal(formatEncoderValue("Pan", 142.34), "142.3");
+    assert.equal(formatEncoderValue("Pan", -0.02), "0.0");
+    assert.equal(formatEncoderValue("Tilt", -135), "-135.0");
+    assert.equal(formatEncoderValue("Tilt", 180), "135.0");
+    assert.equal(formatEncoderValue("Zoom", undefined), "0.0");
+  });
+
+  await t.test("computes per-click grandMA2 step units matching 0.5% / 0.05% / micro", () => {
+    assert.equal(getMa2EncoderClickUnits("Pan", "normal"), 2.7);
+    assert.equal(getMa2EncoderClickUnits("Tilt", "normal"), 1.35);
+    assert.equal(getMa2EncoderClickUnits("Dim", "normal"), 0.5);
+    assert.equal(getMa2EncoderClickUnits("Pan", "fine"), 0.27);
+    assert.equal(getMa2EncoderClickUnits("Tilt", "fine"), 0.14);
+    assert.equal(getMa2EncoderClickUnits("Dim", "fine"), 0.05);
+    assert.equal(getMa2EncoderClickUnits("Pan", "ultra"), 0.01);
   });
 });

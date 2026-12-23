@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.VirtualMA2" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/ma2_accent</item>
+        <item name="colorOnPrimary">@color/ma2_accent_dark</item>
+        <item name="colorSecondary">@color/ma2_accent</item>
+        <item name="android:windowBackground">@color/ma2_bg</item>
+        <item name="android:colorBackground">@color/ma2_bg</item>
+        <item name="android:statusBarColor">@color/ma2_bg</item>
+        <item name="android:navigationBarColor">@color/ma2_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:textColorPrimary">@color/ma2_text_bright</item>
+        <item name="android:textColorSecondary">@color/ma2_text_muted</item>
+    </style>
+
+    <style name="ThemeOverlay.VirtualMA2.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">@color/ma2_accent</item>
+        <item name="colorSurface">@color/ma2_surface</item>
+        <item name="android:background">@color/ma2_surface</item>
+        <item name="android:textColorPrimary">@color/ma2_text_bright</item>
+        <item name="android:textColorSecondary">@color/ma2_text_muted</item>
+    </style>
+</resources>

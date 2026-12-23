@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Allows cleartext HTTP so the companion app can talk to the Virtual grandMA2
+    desktop server over local LAN / Wi-Fi / MA-Net (192.168.x.x, 10.x.x.x, 2.x.x.x, etc.).
+    WebView mixed-content remains strictly blocked in ConsoleActivity.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

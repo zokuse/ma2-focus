@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildMa2FixtureSelectionCommand,
-  computeUniformLayoutStage,
   createDefaultShowfileData,
   createEmptyPositionPresets,
   createEmptyShowfileData,
+  getFixtureKey,
   parseMa2ListLines,
   parseMa2XmlExport,
 } from "../src/lib/showfile-store.ts";
@@ -78,7 +78,8 @@ test("showfile-store", async (t) => {
     assert.equal(parsed.fixtures[0].layer, "Back Truss");
     assert.equal(parsed.fixtures[0].fixtureType, "Robe Pointe");
     assert.ok(parsed.fixtures[0].x < parsed.fixtures[1].x);
-    assert.ok(parsed.fixtures[0].y < parsed.fixtures[1].y);
+    // grandMA2 Layout View Y-down: center_y=-5 (102) renders above center_y=5 (101)
+    assert.ok(parsed.fixtures[1].y < parsed.fixtures[0].y);
     assert.deepEqual(parsed.presets, [{ id: 1, name: "Center X" }]);
     assert.deepEqual(parsed.groups, [{ id: 1, name: "Front Spots" }]);
 
@@ -106,7 +107,7 @@ test("showfile-store", async (t) => {
       { id: 105, kind: "fixture" },
       { id: 5, kind: "channel" },
     ];
-    assert.equal(buildMa2FixtureSelectionCommand(fixtures, []), "ClearSelection");
+    assert.equal(buildMa2FixtureSelectionCommand(fixtures, []), "Clear Selection");
     assert.equal(buildMa2FixtureSelectionCommand(fixtures, [101]), "Fixture 101");
     assert.equal(
       buildMa2FixtureSelectionCommand(fixtures, [101, 102, 103, 105]),
@@ -144,28 +145,118 @@ test("showfile-store", async (t) => {
     assert.equal(emptyShow.layouts[0].fixtures.length, 0);
   });
 
-  await t.test("computes uniform square tile stage dimensions to prevent overlaps", () => {
-    const denseRow = Array.from({ length: 8 }, (_, i) => ({
-      id: 4001 + i,
-      x: 52 + i * 5.2,
-      y: 52,
-    }));
-    const secondRow = Array.from({ length: 4 }, (_, i) => ({
-      id: 5001 + i,
-      x: 60 + i * 5.2,
-      y: 65,
-    }));
-    const all = [...denseRow, ...secondRow];
-    const stage = computeUniformLayoutStage(all);
+  await t.test("decodes XML entities, handles self-closing tags, id vs index, and Fixture/Channel coexistence", () => {
+    const xml = `
+      <MA>
+        <Layer name="Mix &amp; Match">
+          <Fixture fixture_id="1" name="Beam &quot;A&quot;" />
+          <Fixture channel_id="1" name="Dimmer &amp; Front" />
+        </Layer>
+        <LayoutData name="Stage &lt;Main&gt;">
+          <SubFixtures>
+            <LayoutSubFix center_x="0" center_y="0"><Subfixture fix_id="1" /></LayoutSubFix>
+            <LayoutSubFix center_x="5" center_y="0"><Subfixture cha_id="1" /></LayoutSubFix>
+          </SubFixtures>
+        </LayoutData>
+        <Preset id="3" name="Solo &amp; Center" />
+        <Group index="0" name="All &amp; Wash" />
+      </MA>
+    `;
+    const parsed = parseMa2XmlExport(xml);
+    assert.equal(parsed.layoutName, "Stage <Main>");
+    assert.equal(parsed.fixtures.length, 2);
+    const fix = parsed.fixtures.find((f) => f.kind === "fixture");
+    const cha = parsed.fixtures.find((f) => f.kind === "channel");
+    assert.equal(fix?.name, 'Beam "A"');
+    assert.equal(fix?.layer, "Mix & Match");
+    assert.equal(cha?.name, "Dimmer & Front");
+    assert.deepEqual(parsed.presets, [{ id: 3, name: "Solo & Center" }]);
+    assert.deepEqual(parsed.groups, [{ id: 1, name: "All & Wash" }]);
 
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j < all.length; j++) {
-        const dxPx = (Math.abs(all[i].x - all[j].x) / 100) * stage.widthPx;
-        const dyPx = (Math.abs(all[i].y - all[j].y) / 100) * stage.heightPx;
-        const overlapX = dxPx < stage.tilePx;
-        const overlapY = dyPx < stage.tilePx;
-        assert.equal(overlapX && overlapY, false);
-      }
-    }
+    // Composite key selection keeps Fixture 1 and Channel 1 separate
+    assert.equal(
+      buildMa2FixtureSelectionCommand(parsed.fixtures, [
+        getFixtureKey(fix),
+        getFixtureKey(cha),
+      ]),
+      "Fixture 1 + Channel 1",
+    );
+  });
+
+  await t.test("handles real MA2 Group-wrapped layouts, self-closing empty Layers, colors, and Texts", () => {
+    const patchXml = `
+      <MA>
+        <Layer index="0" name="Auto-Created" />
+        <Layer index="1" name="BEAM">
+          <Fixture index="0" name="Sharpy 1" fixture_id="1001">
+            <FixtureType name="29 Sharpy Standard Lamp on"><No>29</No></FixtureType>
+          </Fixture>
+        </Layer>
+      </MA>
+    `;
+    const patch = parseMa2XmlExport(patchXml);
+    const meta = patch.patchNames.get("fixture:1001");
+    assert.equal(meta?.layer, "BEAM");
+    assert.equal(meta?.name, "Sharpy 1");
+    assert.equal(meta?.fixtureType, "Sharpy Standard Lamp on");
+
+    const layoutXml = `
+      <MA>
+        <Info showfile="njp hariring onoff_show_v1" />
+        <Group index="0" name="ALL LIGHT">
+          <LayoutData index="0">
+            <SubFixtures>
+              <LayoutSubFix center_x="-10" center_y="-17" border_color="00ff7f" background_color="00ff7f">
+                <image />
+                <Subfixture fix_id="1001" />
+              </LayoutSubFix>
+              <LayoutSubFix center_x="10" center_y="-10" background_color="00000000">
+                <image />
+                <Subfixture fix_id="3009" />
+              </LayoutSubFix>
+            </SubFixtures>
+            <Texts>
+              <LayoutElement center_x="-15" center_y="-17" text="BEAM" />
+            </Texts>
+          </LayoutData>
+        </Group>
+      </MA>
+    `;
+    const layout = parseMa2XmlExport(layoutXml);
+    assert.equal(layout.showfileName, "njp hariring onoff_show_v1");
+    assert.equal(layout.layoutName, "ALL LIGHT");
+    // Layout wrapper <Group> must NOT leak into Group pool list
+    assert.equal(layout.groups.length, 0);
+    assert.equal(layout.fixtures[0].color, "#00ff7f");
+    assert.equal(layout.fixtures[1].color, "#f59e0b");
+    assert.equal(layout.texts.length, 1);
+    assert.equal(layout.texts[0].text, "BEAM");
+    assert.ok(layout.texts[0].x < layout.fixtures[0].x);
+  });
+
+  await t.test("extracts fixtureKeys from real MA2 Preset and Group XML", () => {
+    const xml = `
+      <MA>
+        <Preset index="0" name="DEFAULT">
+          <Values>
+            <Channels>
+              <PresetValue Value="-8.9"><Channel fixture_id="1001" attribute_name="PAN" /></PresetValue>
+              <PresetValue Value="53.9"><Channel fixture_id="1001" attribute_name="TILT" /></PresetValue>
+              <PresetValue Value="-1.7"><Channel fixture_id="1002" attribute_name="PAN" /></PresetValue>
+            </Channels>
+          </Values>
+        </Preset>
+        <Group index="0" name="BEAM">
+          <Subfixtures>
+            <Subfixture fix_id="1002" />
+            <Subfixture fix_id="1001" />
+            <Subfixture fix_id="1002" />
+          </Subfixtures>
+        </Group>
+      </MA>
+    `;
+    const parsed = parseMa2XmlExport(xml);
+    assert.deepEqual(parsed.presets[0].fixtureKeys, ["fixture:1001", "fixture:1002"]);
+    assert.deepEqual(parsed.groups[0].fixtureKeys, ["fixture:1002", "fixture:1001"]);
   });
 });

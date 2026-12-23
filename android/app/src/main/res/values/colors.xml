@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ma2_bg">#FF0F0F0F</color>
+    <color name="ma2_surface">#FF1E1E1E</color>
+    <color name="ma2_surface_soft">#FF181818</color>
+    <color name="ma2_input_bg">#FF111111</color>
+    <color name="ma2_border">#FF333333</color>
+    <color name="ma2_divider">#FF2A2A2A</color>
+
+    <color name="ma2_text">#FFE0E0E0</color>
+    <color name="ma2_text_bright">#FFFFFFFF</color>
+    <color name="ma2_text_muted">#FFA0A0A0</color>
+    <color name="ma2_text_dim">#FF737373</color>
+
+    <color name="ma2_accent">#FFFDD835</color>
+    <color name="ma2_accent_dark">#FF0F0F0F</color>
+    <color name="ma2_accent_soft">#FFFFF59D</color>
+
+    <color name="ma2_success">#FF00E676</color>
+    <color name="ma2_warning">#FFFFA726</color>
+    <color name="ma2_danger">#FFFF5252</color>
+
+    <color name="ma2_overlay_bg">#EE0F0F0F</color>
+    <color name="ma2_banner_error_bg">#33FF5252</color>
+    <color name="ma2_banner_info_bg">#22FDD835</color>
+    <color name="ma2_menu_pill_bg">#CC1E1E1E</color>
+</resources>

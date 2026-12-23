@@ -4,11 +4,7 @@ import {
   Ma2PosPresetsPage,
 } from "@/components/virtual-console/ma2-focus-pages";
 import {
-  Ma2ActionsButtonsPage,
   Ma2EncoderPage,
-  Ma2ExecFadersPage,
-  Ma2MainPage,
-  Ma2MastersPage,
   Ma2PosMakerPage,
   type Ma2ConsoleController,
 } from "@/components/virtual-console/ma2-pages";
@@ -20,25 +16,29 @@ import {
 import {
   Ma2MobileNav,
   Ma2Sidebar,
+  type ConsoleStatusTone,
   type EncoderPrecision,
-  type ExecBankTheme,
   type Ma2PageId,
 } from "@/components/virtual-console/ma2-widgets";
 import {
   DeltaAccumulator,
-  formatMa2EncoderResolutionCommand,
+  clampEncoderValue,
   formatMa2RelativeAttributeCommand,
-  getAttributeFullTurnUnits,
+  getMa2EncoderClickUnits,
 } from "@/lib/encoder-command";
+import { MA2_ENCODER_CLICKS_PER_REV } from "@/lib/fader-rotary-math";
 import { MultiNodeCoalescer } from "@/lib/pointer-input";
 import {
   createDefaultShowfileData,
   createEmptyPositionPresets,
   createEmptyShowfileData,
-  parseMa2XmlExport,
+  decodeFixtureDmx,
+  getFixtureKey,
+  type FixtureLiveDmx,
   type RigFixture,
   type ShowfileData,
 } from "@/lib/showfile-store";
+import { sanitizeMa2QuotedText } from "@/lib/telnet-protocol";
 
 export interface FullSurfaceDispatchEvent {
   nodeId: string;
@@ -49,10 +49,16 @@ export interface FullSurfaceDispatchEvent {
 interface Ma2FullSurfaceProps {
   locked: boolean;
   isRealConnected?: boolean;
+  luaAllowed?: boolean;
+  apiToken?: string;
+  onAuthRequired?: () => void;
+  statusTone: ConsoleStatusTone;
+  statusLabel: string;
+  onOpenSettings: () => void;
   onToggleLock: () => void;
   onAppendToken: (token: string) => void;
   onExecuteBuffer: () => void;
-  onDispatchCommand: (ev: FullSurfaceDispatchEvent) => void;
+  onDispatchCommand: (ev: FullSurfaceDispatchEvent) => Promise<boolean> | void;
   onLocalStatus?: (controlName: string, message: string, isError?: boolean) => void;
   onPageChange?: (page: Ma2PageId) => void;
 }
@@ -80,45 +86,15 @@ function loadInitialShowfile(): ShowfileData {
   return createDefaultShowfileData();
 }
 
-const DEFAULT_FADER_VALUES: Record<string, number> = {
-  "spd-1": 0.25,
-  "spd-2": 0.25,
-  "grand-master": 0.92,
-  "exec-1-1": 0.45,
-  "exec-1-2": 0.52,
-  "exec-1-3": 0.58,
-  "exec-1-4": 0.65,
-  "exec-1-5": 0.7,
-  "exec-1-6": 0.75,
-  "exec-1-7": 0.8,
-  "exec-1-8": 0.86,
-  "exec-1-9": 0.8,
-  "exec-1-10": 0.75,
-  "exec-1-11": 0.7,
-  "exec-1-12": 0.64,
-  "exec-1-13": 0.58,
-  "exec-1-14": 0.52,
-  "exec-1-15": 0.45,
-  "exec-1-16": 0.46,
-  "exec-1-17": 0.4,
-  "exec-1-18": 0.34,
-  "exec-1-19": 0.27,
-  "exec-1-20": 0.21,
-  "exec-1-21": 0.16,
-  "exec-1-22": 0.12,
-  "exec-1-23": 0.08,
-  "exec-1-24": 0.12,
-  "exec-1-25": 0.16,
-  "exec-1-26": 0.22,
-  "exec-1-27": 0.28,
-  "exec-1-28": 0.34,
-  "exec-1-29": 0.4,
-  "exec-1-30": 0.47,
-};
-
 export function Ma2FullSurface({
   locked,
   isRealConnected = false,
+  luaAllowed = true,
+  apiToken = "",
+  onAuthRequired,
+  statusTone,
+  statusLabel,
+  onOpenSettings,
   onToggleLock,
   onAppendToken,
   onExecuteBuffer,
@@ -126,22 +102,15 @@ export function Ma2FullSurface({
   onLocalStatus,
   onPageChange,
 }: Ma2FullSurfaceProps) {
-  const [activePage, setActivePage] = useState<Ma2PageId>("main");
+  const [activePage, setActivePage] = useState<Ma2PageId>("pos-maker");
   const [maShift, setMaShift] = useState(false);
   const [precision, setPrecision] = useState<EncoderPrecision>("normal");
-  const [execTheme, setExecTheme] = useState<ExecBankTheme>("dynamic");
-  const [faderPage, setFaderPage] = useState(1);
-  const [buttonPage, setButtonPage] = useState(1);
-  const [channelPage, setChannelPage] = useState(1);
-  const [screenNumber, setScreenNumber] = useState(1);
+  const [alignMode, setAlignMode] = useState<number>(0);
   const [presetType, setPresetType] = useState("DIMMER");
   const [activeToggles, setActiveToggles] = useState<Record<string, boolean>>(
     {},
   );
-  const [faderValues, setFaderValues] =
-    useState<Record<string, number>>(DEFAULT_FADER_VALUES);
   const [encoderValues, setEncoderValues] = useState<Record<string, number>>({
-    dim: 0.5,
     "enc-1": 0.2,
     "enc-2": 0.4,
     "enc-3": 0.6,
@@ -159,22 +128,209 @@ export function Ma2FullSurface({
   });
 
   const [showfile, setShowfile] = useState<ShowfileData>(loadInitialShowfile);
-  const [selectedFixtureIds, setSelectedFixtureIds] = useState<number[]>([]);
+  const [selectedFixtureKeys, setSelectedFixtureKeys] = useState<string[]>([]);
+  const [activeFixtureKey, setActiveFixtureKey] = useState<string | null>(null);
+  const [programmerActiveKeys, setProgrammerActiveKeys] = useState<string[]>([]);
+  const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [storeDialog, setStoreDialog] = useState<StoreDialogTarget | null>(
     null,
   );
   const [attrOffsets, setAttrOffsets] = useState<Record<string, number>>({});
+  const [encoderResetNonce, setEncoderResetNonce] = useState(0);
+  const [liveDmx, setLiveDmx] = useState<{
+    active: boolean;
+    fixtures: Record<string, FixtureLiveDmx>;
+  }>({ active: false, fixtures: {} });
+  const dmxUniversesRef = useRef<Map<number, Uint8Array>>(new Map());
+  const lastManualPosEditMsRef = useRef(0);
+  const showfileFixturesRef = useRef<RigFixture[]>([]);
+  const activeFixtureKeyRef = useRef<string | null>(null);
+  const selectedFixtureKeysRef = useRef<string[]>([]);
+  const presetTypeRef = useRef<string>(presetType);
+  useEffect(() => {
+    showfileFixturesRef.current = showfile.layouts[0]?.fixtures ?? [];
+  }, [showfile.layouts]);
+  useEffect(() => {
+    activeFixtureKeyRef.current = activeFixtureKey;
+  }, [activeFixtureKey]);
+  useEffect(() => {
+    selectedFixtureKeysRef.current = selectedFixtureKeys;
+  }, [selectedFixtureKeys]);
+  useEffect(() => {
+    presetTypeRef.current = presetType;
+  }, [presetType]);
+
+  const applyLivePanTiltToControls = useCallback(
+    (fix: RigFixture | undefined, liveVal: FixtureLiveDmx | undefined) => {
+      if (!liveVal || Date.now() - lastManualPosEditMsRef.current <= 350) return;
+      const hasPan = typeof liveVal.pan === "number";
+      const hasTilt = typeof liveVal.tilt === "number";
+      if (!hasPan && !hasTilt) return;
+
+      setAttrOffsets((prev) => {
+        const nextPan = hasPan ? (liveVal.pan as number) : prev.Pan;
+        const nextTilt = hasTilt ? (liveVal.tilt as number) : prev.Tilt;
+        if (
+          (prev.Pan ?? NaN) === (nextPan ?? NaN) &&
+          (prev.Tilt ?? NaN) === (nextTilt ?? NaN)
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          ...(hasPan ? { Pan: liveVal.pan as number } : {}),
+          ...(hasTilt ? { Tilt: liveVal.tilt as number } : {}),
+        };
+      });
+
+      const ch = fix?.dmxChannels;
+      const toNormSigned = (deg: number, minD: number, maxD: number) => {
+        const span = maxD - minD;
+        if (!Number.isFinite(span) || Math.abs(span) < 0.001) return 0;
+        return Math.max(-1, Math.min(1, ((deg - minD) / span) * 2 - 1));
+      };
+      const panNorm = hasPan
+        ? toNormSigned(liveVal.pan as number, ch?.panMinDeg ?? -270, ch?.panMaxDeg ?? 270)
+        : undefined;
+      const tiltNorm = hasTilt
+        ? toNormSigned(liveVal.tilt as number, ch?.tiltMinDeg ?? -135, ch?.tiltMaxDeg ?? 135)
+        : undefined;
+
+      setPanTilt((prev) => {
+        const nextPan = panNorm !== undefined ? panNorm : prev.pan;
+        const nextTilt = tiltNorm !== undefined ? tiltNorm : prev.tilt;
+        if (
+          Math.abs(nextPan - prev.pan) < 0.002 &&
+          Math.abs(nextTilt - prev.tilt) < 0.002
+        ) {
+          return prev;
+        }
+        return { ...prev, pan: nextPan, tilt: nextTilt };
+      });
+
+      setEncoderValues((prev) => {
+        const nextPanEnc = panNorm !== undefined ? (panNorm + 1) / 2 : prev.pan;
+        const nextTiltEnc = tiltNorm !== undefined ? (tiltNorm + 1) / 2 : prev.tilt;
+        if (
+          Math.abs((nextPanEnc ?? 0.5) - (prev.pan ?? 0.5)) < 0.002 &&
+          Math.abs((nextTiltEnc ?? 0.5) - (prev.tilt ?? 0.5)) < 0.002
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          ...(panNorm !== undefined ? { pan: nextPanEnc } : {}),
+          ...(tiltNorm !== undefined ? { tilt: nextTiltEnc } : {}),
+          ...(presetTypeRef.current === "POSITION"
+            ? {
+                ...(panNorm !== undefined ? { "enc-1": nextPanEnc } : {}),
+                ...(tiltNorm !== undefined ? { "enc-2": nextTiltEnc } : {}),
+              }
+            : {}),
+        };
+      });
+    },
+    [],
+  );
+
+  // Subscribe to passive server-side Art-Net SSE stream for real-time dimmer, RGB, and Pan/Tilt feedback.
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+    const decodeBase64 = (b64: string): Uint8Array => {
+      const bin = window.atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return bytes;
+    };
+
+    const source = new EventSource("/api/dmx/stream");
+    source.onmessage = (evt) => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const msg = JSON.parse(evt.data) as {
+          active?: boolean;
+          universes?: Record<string, string>;
+        };
+        const uMap = dmxUniversesRef.current;
+        if (msg.universes) {
+          for (const [uniKey, b64] of Object.entries(msg.universes)) {
+            const uNum = Number(uniKey);
+            if (Number.isInteger(uNum) && typeof b64 === "string") {
+              uMap.set(uNum, decodeBase64(b64));
+            }
+          }
+        }
+        const isActive = Boolean(msg.active);
+        const decoded: Record<string, FixtureLiveDmx> = {};
+        if (isActive && uMap.size > 0) {
+          for (const fix of showfileFixturesRef.current) {
+            const val = decodeFixtureDmx(fix, uMap, -1);
+            if (val) {
+              decoded[getFixtureKey(fix)] = val;
+            }
+          }
+        }
+        setLiveDmx((prev) => {
+          if (prev.active !== isActive) {
+            return { active: isActive, fixtures: decoded };
+          }
+          const prevKeys = Object.keys(prev.fixtures);
+          const nextKeys = Object.keys(decoded);
+          if (prevKeys.length !== nextKeys.length) {
+            return { active: isActive, fixtures: decoded };
+          }
+          for (const k of nextKeys) {
+            const a = prev.fixtures[k];
+            const b = decoded[k];
+            if (
+              !a ||
+              a.dim !== b.dim ||
+              a.pan !== b.pan ||
+              a.tilt !== b.tilt ||
+              a.color !== b.color
+            ) {
+              return { active: isActive, fixtures: decoded };
+            }
+          }
+          return prev;
+        });
+
+        // Anti-jitter live Pan/Tilt sync (active Next/Prev fixture, or first selected fixture)
+        const focusedKey =
+          activeFixtureKeyRef.current ?? selectedFixtureKeysRef.current[0] ?? null;
+        if (isActive && focusedKey && decoded[focusedKey]) {
+          const focusedFix = showfileFixturesRef.current.find(
+            (f) => getFixtureKey(f) === focusedKey,
+          );
+          applyLivePanTiltToControls(focusedFix, decoded[focusedKey]);
+        }
+      } catch {
+        // ignore malformed SSE chunk
+      }
+    };
+    source.onerror = () => {
+      setLiveDmx((prev) => (prev.active ? { ...prev, active: false } : prev));
+    };
+    return () => {
+      source.close();
+    };
+  }, [applyLivePanTiltToControls]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        SHOWFILE_STORAGE_KEY,
-        JSON.stringify(showfile),
-      );
-    } catch {
-      // ignore storage quota
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(
+          SHOWFILE_STORAGE_KEY,
+          JSON.stringify(showfile),
+        );
+      } catch {
+        // ignore storage quota
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [showfile]);
 
   const coalescerRef = useRef<MultiNodeCoalescer<FullSurfaceDispatchEvent> | null>(
@@ -183,6 +339,12 @@ export function Ma2FullSurface({
   const deltaAccRef = useRef<
     DeltaAccumulator<{ label: string; attrName: string }> | null
   >(null);
+  // Prevent lag backlog over slow Wi-Fi: at most 1 HTTP request in flight per attribute;
+  // additional deltas accumulate and flush immediately once the previous request completes.
+  const inFlightAttrRef = useRef<Set<string>>(new Set());
+  const pendingAttrDeltaRef = useRef<
+    Map<string, { label: string; attrName: string; delta: number }>
+  >(new Map());
   const dispatchRef = useRef(onDispatchCommand);
   useEffect(() => {
     dispatchRef.current = onDispatchCommand;
@@ -197,11 +359,15 @@ export function Ma2FullSurface({
     const deltaAcc = new DeltaAccumulator<{ label: string; attrName: string }>(
       60,
     );
+    const pendingDeltas = pendingAttrDeltaRef.current;
+    const inFlightAttrs = inFlightAttrRef.current;
     coalescerRef.current = coalescer;
     deltaAccRef.current = deltaAcc;
     return () => {
       coalescer.clearAll();
       deltaAcc.clearAll();
+      pendingDeltas.clear();
+      inFlightAttrs.clear();
     };
   }, []);
 
@@ -215,43 +381,180 @@ export function Ma2FullSurface({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (storeDialog) {
-          setStoreDialog(null);
-        } else if (activePage !== "main") {
-          selectPage("main");
-        }
+      if (e.key === "Escape" && storeDialog) {
+        setStoreDialog(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activePage, selectPage, storeDialog]);
+  }, [storeDialog]);
+
+  const markProgrammerActive = useCallback(() => {
+    const targets = activeFixtureKey ? [activeFixtureKey] : selectedFixtureKeys;
+    if (targets.length === 0) return;
+    setProgrammerActiveKeys((prev) => {
+      const set = new Set(prev);
+      let changed = false;
+      for (const k of targets) {
+        if (!set.has(k)) {
+          set.add(k);
+          changed = true;
+        }
+      }
+      return changed ? Array.from(set) : prev;
+    });
+  }, [activeFixtureKey, selectedFixtureKeys]);
 
   const sendImmediate = useCallback(
-    (name: string, cmd: string, toggleKey?: string) => {
-      if (toggleKey) {
+    async (name: string, cmd: string, toggleKey?: string): Promise<boolean> => {
+      if (isRealConnected && !luaAllowed && /^\s*Lua\b/i.test(cmd)) {
+        localStatusRef.current?.(
+          name,
+          "Akun Telnet ini tidak memiliki izin Lua untuk menjalankan tombol hardkey tersebut.",
+          true,
+        );
+        return false;
+      }
+
+      let effectiveName = name;
+      let effectiveCmd = cmd;
+      if (maShift) {
+        setMaShift(false);
+        if (cmd === "Clear") {
+          effectiveName = "MA+Clear (ClearAll)";
+          effectiveCmd = "ClearAll";
+        } else if (cmd === "At Full") {
+          effectiveName = "MA+Full (At 100)";
+          effectiveCmd = "At 100";
+        }
+      }
+
+      const resetLocalDeltas = () => {
+        setAttrOffsets({});
+        deltaAccRef.current?.clearAll();
+        pendingAttrDeltaRef.current.clear();
+      };
+
+      if (toggleKey?.startsWith("group-")) {
+        const gNum = Number(toggleKey.slice(6));
+        if (Number.isFinite(gNum)) {
+          setActiveGroupId(gNum);
+          const grp = showfile.groups.find((g) => g.id === gNum);
+          if (grp?.fixtureKeys?.length) {
+            setSelectedFixtureKeys(grp.fixtureKeys);
+            setActiveFixtureKey(null);
+            if (liveDmx.active && liveDmx.fixtures[grp.fixtureKeys[0]]) {
+              const focusedFix = (showfile.layouts[0]?.fixtures ?? []).find(
+                (f) => getFixtureKey(f) === grp.fixtureKeys![0],
+              );
+              applyLivePanTiltToControls(
+                focusedFix,
+                liveDmx.fixtures[grp.fixtureKeys[0]],
+              );
+            }
+          }
+        }
+        resetLocalDeltas();
+      } else if (toggleKey) {
         setActiveToggles((prev) => ({
           ...prev,
           [toggleKey]: !prev[toggleKey],
         }));
       }
-      if (cmd === "ClearAll") {
-        setSelectedFixtureIds([]);
-        setAttrOffsets({});
-      } else if (cmd === "Clear") {
-        if (selectedFixtureIds.length > 0) {
-          setSelectedFixtureIds([]);
-        } else {
-          setAttrOffsets({});
+
+      if (effectiveCmd === "ClearAll") {
+        setSelectedFixtureKeys([]);
+        setActiveFixtureKey(null);
+        setProgrammerActiveKeys([]);
+        setActiveGroupId(null);
+        setAlignMode(0);
+        setPanTilt((prev) => ({ ...prev, pan: 0, tilt: 0 }));
+        setEncoderValues({
+          "enc-1": 0.5,
+          "enc-2": 0.5,
+          "enc-3": 0.5,
+          "enc-4": 0.5,
+          pan: 0.5,
+          tilt: 0.5,
+        });
+        setEncoderResetNonce((n) => n + 1);
+        resetLocalDeltas();
+      } else if (effectiveCmd === "Clear") {
+        if (selectedFixtureKeys.length > 0 || activeFixtureKey !== null) {
+          setSelectedFixtureKeys([]);
+          setActiveFixtureKey(null);
+          setActiveGroupId(null);
         }
+        setProgrammerActiveKeys([]);
+        setAlignMode(0);
+        setPanTilt((prev) => ({ ...prev, pan: 0, tilt: 0 }));
+        setEncoderValues({
+          "enc-1": 0.5,
+          "enc-2": 0.5,
+          "enc-3": 0.5,
+          "enc-4": 0.5,
+          pan: 0.5,
+          tilt: 0.5,
+        });
+        setEncoderResetNonce((n) => n + 1);
+        resetLocalDeltas();
+      } else if (
+        /^\s*(Store|Update)\s+Preset\b/i.test(effectiveCmd)
+      ) {
+        setProgrammerActiveKeys([]);
+      } else if (
+        /^\s*(At\s+Full|At\s+100|At\s+Preset\b|Attribute\b)/i.test(effectiveCmd)
+      ) {
+        markProgrammerActive();
+        if (/^\s*At\s+Preset\b/i.test(effectiveCmd)) {
+          resetLocalDeltas();
+        }
+      } else if (/^\s*Selfix\s+Preset\s+2\.(\d+)/i.test(effectiveCmd)) {
+        const m = effectiveCmd.match(/^\s*Selfix\s+Preset\s+2\.(\d+)/i);
+        const presetId = m ? Number(m[1]) : 0;
+        const preset = showfile.positionPresets.find((p) => p.id === presetId);
+        if (preset?.fixtureKeys?.length) {
+          setSelectedFixtureKeys(preset.fixtureKeys);
+          setActiveFixtureKey(null);
+          if (liveDmx.active && liveDmx.fixtures[preset.fixtureKeys[0]]) {
+            const focusedFix = (showfile.layouts[0]?.fixtures ?? []).find(
+              (f) => getFixtureKey(f) === preset.fixtureKeys![0],
+            );
+            applyLivePanTiltToControls(
+              focusedFix,
+              liveDmx.fixtures[preset.fixtureKeys[0]],
+            );
+          }
+        }
+        resetLocalDeltas();
+      } else if (
+        effectiveCmd === "Previous" ||
+        effectiveCmd === "Next" ||
+        /^\s*(Fixture\b|Channel\b)/i.test(effectiveCmd)
+      ) {
+        resetLocalDeltas();
       }
-      dispatchRef.current({
-        nodeId: toggleKey ?? `btn-${name}`,
-        controlName: name,
-        telnetCommand: cmd,
+
+      const result = await dispatchRef.current({
+        nodeId: toggleKey ?? `btn-${effectiveName}`,
+        controlName: effectiveName,
+        telnetCommand: effectiveCmd,
       });
+      return result !== false;
     },
-    [selectedFixtureIds.length],
+    [
+      isRealConnected,
+      luaAllowed,
+      maShift,
+      selectedFixtureKeys.length,
+      activeFixtureKey,
+      markProgrammerActive,
+      showfile.groups,
+      showfile.positionPresets,
+      showfile.layouts,
+      liveDmx,
+      applyLivePanTiltToControls,
+    ],
   );
 
   const scheduleThrottled = useCallback(
@@ -269,37 +572,53 @@ export function Ma2FullSurface({
     [],
   );
 
-  const handleUpdateFixtures = useCallback(
-    (layoutId: number, nextFixtures: RigFixture[]) => {
-      setShowfile((prev) => ({
-        ...prev,
-        source: "manual",
-        layouts: prev.layouts.map((l) =>
-          l.id === layoutId ? { ...l, fixtures: nextFixtures } : l,
-        ),
-      }));
+  const emitAttrDelta = useCallback(
+    (attrName: string, label: string, deltaUnits: number) => {
+      const sendNext = (nextAttr: string, nextLabel: string, nextDelta: number) => {
+        const key = `attr:${nextAttr}`;
+        if (inFlightAttrRef.current.has(key)) {
+          const existing = pendingAttrDeltaRef.current.get(key);
+          pendingAttrDeltaRef.current.set(key, {
+            label: nextLabel,
+            attrName: nextAttr,
+            delta: (existing?.delta ?? 0) + nextDelta,
+          });
+          return;
+        }
+
+        const cmd = formatMa2RelativeAttributeCommand(nextAttr, nextDelta);
+        if (!cmd) return;
+
+        inFlightAttrRef.current.add(key);
+        const result = dispatchRef.current({
+          nodeId: `attr-${nextAttr}`,
+          controlName: nextLabel,
+          telnetCommand: cmd,
+        });
+
+        const flushNext = () => {
+          inFlightAttrRef.current.delete(key);
+          const queued = pendingAttrDeltaRef.current.get(key);
+          if (queued) {
+            pendingAttrDeltaRef.current.delete(key);
+            sendNext(queued.attrName, queued.label, queued.delta);
+          }
+        };
+
+        if (result && typeof (result as Promise<boolean>).finally === "function") {
+          void (result as Promise<boolean>).finally(flushNext);
+        } else {
+          flushNext();
+        }
+      };
+
+      sendNext(attrName, label, deltaUnits);
     },
     [],
   );
 
-  const handleSyncFromTelnet = useCallback(async () => {
-    setIsSyncing(true);
-    try {
-      const res = await fetch("/api/telnet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "sync" }),
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        localStatusRef.current?.(
-          "Sync Showfile",
-          data.errorMessage ?? "Sync gagal — pastikan Telnet Real terhubung",
-          true,
-        );
-        return;
-      }
-
+  const applySyncedShowfileData = useCallback(
+    (data: Record<string, unknown>, labelPrefix = "Sync") => {
       const fetchedFixtures = (data.fixtures ?? []) as RigFixture[];
       const textFixtures = (data.textFixtures ?? []) as Array<{
         id: number;
@@ -308,53 +627,87 @@ export function Ma2FullSurface({
       const fetchedGroups = (data.groups ?? []) as Array<{
         id: number;
         name: string;
+        fixtureKeys?: string[];
       }>;
       const fetchedPresets = (data.presets ?? []) as Array<{
         id: number;
         name: string;
+        fixtureKeys?: string[];
       }>;
       const fetchedLayouts = (data.layouts ?? []) as Array<{
         id: number;
         name: string;
         aspectRatio?: number;
         fixtures?: RigFixture[];
+        texts?: Array<{ text: string; x: number; y: number }>;
       }>;
-      const activePages = (data.activePages ?? {}) as {
-        faderPage?: number;
-        buttonPage?: number;
-      };
-      if (activePages.faderPage && activePages.faderPage > 0) {
-        setFaderPage(activePages.faderPage);
-      }
-      if (activePages.buttonPage && activePages.buttonPage > 0) {
-        setButtonPage(activePages.buttonPage);
-      }
+      const nextShowfileName =
+        typeof data.showfileName === "string" && data.showfileName.trim()
+          ? data.showfileName.trim()
+          : undefined;
+      const presetsOk =
+        typeof data.presetsOk === "boolean"
+          ? data.presetsOk
+          : fetchedPresets.length > 0;
+      const groupsOk =
+        typeof data.groupsOk === "boolean"
+          ? data.groupsOk
+          : fetchedGroups.length > 0;
+      const layoutsOk =
+        typeof data.layoutsOk === "boolean"
+          ? data.layoutsOk
+          : fetchedLayouts.length > 0 || fetchedFixtures.length > 0;
 
       setShowfile((prev) => {
-        // Start from 120 empty slots so default placeholder names never linger after real MA2 sync
-        const syncedPresetMap = new Map(
-          createEmptyPositionPresets(120).map((p) => [p.id, p]),
+        const showChanged = Boolean(
+          nextShowfileName &&
+            prev.showfileName &&
+            nextShowfileName !== prev.showfileName,
         );
-        for (const fp of fetchedPresets) {
-          syncedPresetMap.set(fp.id, {
-            id: fp.id,
-            name: fp.name,
-            occupied: true,
-            mode: "Selective",
-          });
+        if (showChanged) {
+          setSelectedFixtureKeys([]);
+          setActiveFixtureKey(null);
+          setProgrammerActiveKeys([]);
+          setActiveGroupId(null);
+          setAttrOffsets({});
         }
-        const nextPresets = Array.from(syncedPresetMap.values()).sort(
-          (a, b) => a.id - b.id,
-        );
 
-        const nextGroups = fetchedGroups;
+        // Replace on confirmed success (even if empty on a new showfile); preserve on timeout/error
+        let nextPresets: ShowfileData["positionPresets"];
+        if (presetsOk || showChanged || prev.source === "default") {
+          const syncedPresetMap = new Map(
+            createEmptyPositionPresets(120).map((p) => [p.id, p]),
+          );
+          for (const fp of fetchedPresets) {
+            syncedPresetMap.set(fp.id, {
+              id: fp.id,
+              name: fp.name,
+              occupied: true,
+              mode: "Selective",
+              ...(fp.fixtureKeys?.length ? { fixtureKeys: fp.fixtureKeys } : {}),
+            });
+          }
+          nextPresets = Array.from(syncedPresetMap.values()).sort(
+            (a, b) => a.id - b.id,
+          );
+        } else {
+          nextPresets = prev.positionPresets;
+        }
+
+        const nextGroups =
+          groupsOk || showChanged || prev.source === "default"
+            ? fetchedGroups
+            : prev.groups;
 
         const existingPositions = new Map(
-          (prev.layouts[0]?.fixtures ?? []).map((f) => [f.id, f]),
+          (showChanged ? [] : (prev.layouts[0]?.fixtures ?? [])).map((f) => [
+            getFixtureKey(f),
+            f,
+          ]),
         );
 
-        const layoutsWithFixtures = fetchedLayouts.filter(
-          (l) => Array.isArray(l.fixtures),
+        const layoutsWithFixtures = fetchedLayouts.filter((l) =>
+          Array.isArray(l.fixtures),
         );
 
         let nextLayouts: ShowfileData["layouts"];
@@ -364,23 +717,25 @@ export function Ma2FullSurface({
             name: l.name,
             aspectRatio: l.aspectRatio,
             fixtures: l.fixtures ?? [],
+            texts: l.texts ?? [],
           }));
-          // Put the first non-empty layout first if Layout 1 is empty so operator sees fixtures immediately
           if (
             nextLayouts[0]?.fixtures.length === 0 &&
             nextLayouts.some((l) => l.fixtures.length > 0)
           ) {
-            const nonEmptyIdx = nextLayouts.findIndex((l) => l.fixtures.length > 0);
+            const nonEmptyIdx = nextLayouts.findIndex(
+              (l) => l.fixtures.length > 0,
+            );
             const [firstPopulated] = nextLayouts.splice(nonEmptyIdx, 1);
             nextLayouts.unshift(firstPopulated);
           }
-        } else {
+        } else if (layoutsOk || showChanged) {
           let syncedFixtures: RigFixture[];
           if (fetchedFixtures.length > 0) {
             syncedFixtures = fetchedFixtures;
           } else if (textFixtures.length > 0) {
             syncedFixtures = textFixtures.map((ff, idx) => {
-              const existing = existingPositions.get(ff.id);
+              const existing = existingPositions.get(`fixture:${ff.id}`);
               const col = idx % 8;
               const row = Math.floor(idx / 8);
               return {
@@ -392,7 +747,7 @@ export function Ma2FullSurface({
               };
             });
           } else {
-            syncedFixtures = prev.layouts[0]?.fixtures ?? [];
+            syncedFixtures = showChanged ? [] : (prev.layouts[0]?.fixtures ?? []);
           }
 
           nextLayouts = [
@@ -405,10 +760,13 @@ export function Ma2FullSurface({
               fixtures: syncedFixtures,
             },
           ];
+        } else {
+          nextLayouts = prev.layouts;
         }
 
         return {
           source: "telnet",
+          showfileName: nextShowfileName ?? prev.showfileName,
           syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
           layouts: nextLayouts,
           groups: nextGroups,
@@ -419,107 +777,147 @@ export function Ma2FullSurface({
       const fixCount = fetchedFixtures.length || textFixtures.length;
       localStatusRef.current?.(
         "Sync Showfile MA2",
-        `Sync (${data.syncMode ?? "telnet"}): ${fixCount} Fix, ${fetchedGroups.length} Grp, ${fetchedPresets.length} Pos`,
+        `${labelPrefix}${nextShowfileName ? ` ${nextShowfileName}` : ""} (${String(data.syncMode ?? "telnet")}): ${fixCount} Fix, ${fetchedGroups.length} Grp, ${fetchedPresets.length} Pos`,
       );
+    },
+    [],
+  );
+
+  const handleSyncFromTelnet = useCallback(async () => {
+    setIsSyncing(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 60_000);
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (apiToken) {
+        headers["Authorization"] = `Bearer ${apiToken}`;
+      }
+      const res = await fetch("/api/telnet", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "sync" }),
+        signal: controller.signal,
+      });
+      if (res.status === 401) {
+        onAuthRequired?.();
+        localStatusRef.current?.(
+          "Sync Showfile",
+          "Token API diperlukan — buka menu Koneksi untuk memasukkan VMA2_API_TOKEN.",
+          true,
+        );
+        return;
+      }
+      if (!res.ok) {
+        localStatusRef.current?.(
+          "Sync Showfile",
+          `Server mengembalikan status HTTP ${res.status}.`,
+          true,
+        );
+        return;
+      }
+      const rawText = await res.text();
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(rawText) as Record<string, unknown>;
+      } catch {
+        localStatusRef.current?.(
+          "Sync Showfile",
+          "Respons server bukan JSON valid.",
+          true,
+        );
+        return;
+      }
+      if (!data.ok) {
+        localStatusRef.current?.(
+          "Sync Showfile",
+          typeof data.errorMessage === "string"
+            ? data.errorMessage
+            : "Sync gagal — pastikan Telnet Real terhubung",
+          true,
+        );
+        return;
+      }
+
+      applySyncedShowfileData(data, "Sync");
     } catch (err) {
       localStatusRef.current?.(
         "Sync Showfile",
-        `Sync Error: ${err instanceof Error ? err.message : "Network error"}`,
+        err instanceof Error && err.name === "AbortError"
+          ? "Sync Timeout (60s) — periksa koneksi grandMA2."
+          : `Sync Error: ${err instanceof Error ? err.message : "Network error"}`,
         true,
       );
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSyncing(false);
     }
-  }, []);
+  }, [apiToken, onAuthRequired, applySyncedShowfileData]);
 
-  const handleImportXmlFile = useCallback(async (file: File) => {
-    try {
-      const text = await file.text();
-      const parsed = parseMa2XmlExport(text);
-      setShowfile((prev) => {
-        const nextLayouts =
-          parsed.fixtures.length > 0
-            ? [
-                {
-                  id: 1,
-                  name: parsed.layoutName ?? file.name.replace(/\.xml$/i, ""),
-                  aspectRatio: parsed.aspectRatio,
-                  fixtures: parsed.fixtures,
-                },
-                ...prev.layouts.filter((l) => l.id !== 1),
-              ]
-            : prev.layouts;
-
-        const basePresets =
-          parsed.presets.length > 0 || prev.source === "default"
-            ? createEmptyPositionPresets(120)
-            : [...prev.positionPresets];
-        const nextPresets = [...basePresets];
-        if (parsed.presets.length > 0) {
-          for (const pp of parsed.presets) {
-            const idx = nextPresets.findIndex((x) => x.id === pp.id);
-            if (idx >= 0) {
-              nextPresets[idx] = {
-                ...nextPresets[idx],
-                name: pp.name,
-                occupied: true,
-              };
-            } else {
-              nextPresets.push({ id: pp.id, name: pp.name, occupied: true });
-            }
-          }
-        }
-
-        const nextGroups =
-          parsed.groups.length > 0
-            ? parsed.groups
-            : prev.source === "default"
-              ? []
-              : prev.groups;
-
-        return {
-          source: "xml",
-          syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
-          layouts: nextLayouts,
-          groups: nextGroups,
-          positionPresets: nextPresets.sort((a, b) => a.id - b.id),
-        };
-      });
-
-      localStatusRef.current?.(
-        "Import XML",
-        `Loaded ${file.name}: ${parsed.fixtures.length} Fix, ${parsed.presets.length} Pos, ${parsed.groups.length} Grp`,
-      );
-    } catch (err) {
-      localStatusRef.current?.(
-        "Import XML Error",
-        err instanceof Error ? err.message : "XML invalid",
-        true,
-      );
-    }
-  }, []);
-
+  // Prefer instant server-cached showfile (GET /api/showfile) on connect/load so new
+  // phones/tablets never trigger duplicate XML exports on grandMA2.
   const autoSyncedOnConnectRef = useRef(false);
   useEffect(() => {
     if (!isRealConnected) {
       autoSyncedOnConnectRef.current = false;
       return;
     }
-    if (!autoSyncedOnConnectRef.current) {
-      autoSyncedOnConnectRef.current = true;
-      setShowfile((prev) =>
-        prev.source === "default" ? createEmptyShowfileData() : prev,
-      );
-      void handleSyncFromTelnet();
-    }
-  }, [isRealConnected, handleSyncFromTelnet]);
+    if (autoSyncedOnConnectRef.current) return;
+    autoSyncedOnConnectRef.current = true;
+    let cancelled = false;
+
+    const loadFromServerCacheOrSync = async () => {
+      const headers: Record<string, string> = {};
+      if (apiToken) headers["Authorization"] = `Bearer ${apiToken}`;
+      for (let attempt = 0; attempt < 16; attempt += 1) {
+        if (cancelled) return;
+        try {
+          const res = await fetch("/api/showfile", { headers });
+          if (res.status === 401) {
+            onAuthRequired?.();
+            return;
+          }
+          if (!res.ok) break;
+          const payload = (await res.json()) as {
+            ok?: boolean;
+            available?: boolean;
+            syncing?: boolean;
+            showfile?: Record<string, unknown> | null;
+          };
+          if (cancelled) return;
+          if (payload.available && payload.showfile) {
+            applySyncedShowfileData(payload.showfile, "Cached");
+            return;
+          }
+          if (payload.syncing) {
+            await new Promise((r) => window.setTimeout(r, 900));
+            continue;
+          }
+          break;
+        } catch {
+          break;
+        }
+      }
+      if (!cancelled) {
+        setShowfile((prev) =>
+          prev.source === "default" ? createEmptyShowfileData() : prev,
+        );
+        void handleSyncFromTelnet();
+      }
+    };
+
+    void loadFromServerCacheOrSync();
+    return () => {
+      cancelled = true;
+    };
+  }, [isRealConnected, apiToken, onAuthRequired, applySyncedShowfileData, handleSyncFromTelnet]);
 
   const handleOpenStoreDialog = useCallback(
     (presetId: number, mode: StoreDialogActionMode) => {
       const preset = showfile.positionPresets.find((p) => p.id === presetId);
       const nextEmpty =
-        showfile.positionPresets.find((p) => !p.occupied)?.id ??
-        presetId + 1;
+        showfile.positionPresets.find((p) => !p.occupied)?.id ?? presetId + 1;
       setStoreDialog({
         mode,
         presetId,
@@ -531,57 +929,112 @@ export function Ma2FullSurface({
     [showfile.positionPresets],
   );
 
+  const handleSetSelectedFixtureKeys = useCallback(
+    (keys: string[]) => {
+      setSelectedFixtureKeys(keys);
+      const nextActive =
+        activeFixtureKey && keys.includes(activeFixtureKey)
+          ? activeFixtureKey
+          : null;
+      setActiveFixtureKey(nextActive);
+      const focusedKey = nextActive ?? keys[0] ?? null;
+      if (liveDmx.active && focusedKey && liveDmx.fixtures[focusedKey]) {
+        const focusedFix = (showfile.layouts[0]?.fixtures ?? []).find(
+          (f) => getFixtureKey(f) === focusedKey,
+        );
+        applyLivePanTiltToControls(focusedFix, liveDmx.fixtures[focusedKey]);
+      }
+    },
+    [activeFixtureKey, liveDmx, showfile.layouts, applyLivePanTiltToControls],
+  );
+
+  const handleStepSelection = useCallback(
+    (direction: 1 | -1) => {
+      const fixturesList = showfile.layouts[0]?.fixtures ?? [];
+      const isMultiPool = selectedFixtureKeys.length > 1;
+      const pool = isMultiPool
+        ? selectedFixtureKeys
+        : [...fixturesList]
+            .sort((a, b) =>
+              (a.kind ?? "fixture") !== (b.kind ?? "fixture")
+                ? (a.kind ?? "fixture").localeCompare(b.kind ?? "fixture")
+                : a.id - b.id,
+            )
+            .map((f) => `${f.kind ?? "fixture"}:${f.id}`);
+      if (pool.length > 0) {
+        // When 0 or 1 fixture is selected, grandMA2 Next/Prev steps through all fixtures
+        // starting from that single fixture (instead of getting stuck on length === 1).
+        const anchorKey =
+          activeFixtureKey ??
+          (!isMultiPool && selectedFixtureKeys.length === 1
+            ? selectedFixtureKeys[0]
+            : null);
+        const currentIdx = anchorKey ? pool.indexOf(anchorKey) : -1;
+        const nextIdx =
+          currentIdx === -1
+            ? direction > 0
+              ? 0
+              : pool.length - 1
+            : (currentIdx + direction + pool.length) % pool.length;
+        const nextKey = pool[nextIdx];
+        setActiveFixtureKey(nextKey);
+        if (!isMultiPool) {
+          setSelectedFixtureKeys([nextKey]);
+        }
+        if (liveDmx.active && liveDmx.fixtures[nextKey]) {
+          const focusedFix = fixturesList.find(
+            (f) => getFixtureKey(f) === nextKey,
+          );
+          applyLivePanTiltToControls(focusedFix, liveDmx.fixtures[nextKey]);
+        }
+      }
+      void sendImmediate(
+        direction > 0 ? "Next" : "Prev",
+        direction > 0 ? "Next" : "Previous",
+      );
+    },
+    [
+      selectedFixtureKeys,
+      showfile.layouts,
+      activeFixtureKey,
+      liveDmx,
+      applyLivePanTiltToControls,
+      sendImmediate,
+    ],
+  );
+
   const ctrl: Ma2ConsoleController = {
     locked,
-    onToggleLock,
     maShift,
     onToggleMaShift: () => setMaShift((v) => !v),
     precision,
     onChangePrecision: (next) => {
       setPrecision(next);
-      sendImmediate(
-        `Encoder ${next.toUpperCase()}`,
-        formatMa2EncoderResolutionCommand(next),
-      );
     },
-    execTheme,
-    faderPage,
-    buttonPage,
-    channelPage,
-    onChangeFaderPage: (delta) => {
-      const next = Math.max(1, Math.min(99, faderPage + delta));
-      setFaderPage(next);
-      sendImmediate(
-        `FaderPage ${next}`,
-        delta > 0 ? `FaderPage +` : `FaderPage -`,
-      );
-    },
-    onChangeButtonPage: (delta) => {
-      const next = Math.max(1, Math.min(99, buttonPage + delta));
-      setButtonPage(next);
-      sendImmediate(
-        `ButtonPage ${next}`,
-        delta > 0 ? `ButtonPage +` : `ButtonPage -`,
-      );
-    },
-    onChangeChannelPage: (delta) => {
-      const next = Math.max(1, Math.min(99, channelPage + delta));
-      setChannelPage(next);
-      sendImmediate(
-        `ChannelPage ${next}`,
-        delta > 0 ? `ChannelPage +` : `ChannelPage -`,
-      );
+    alignMode,
+    onCycleAlign: () => {
+      const next = (alignMode + 1) % 5;
+      const cmds = [
+        { label: "Align Off", cmd: "Align Off" },
+        { label: "Align <", cmd: 'Align "<"' },
+        { label: "Align >", cmd: 'Align ">"' },
+        { label: "Align ><", cmd: 'Align "><"' },
+        { label: "Align <>", cmd: 'Align "<>"' },
+      ];
+      setAlignMode(next);
+      void sendImmediate(cmds[next].label, cmds[next].cmd);
     },
     presetType,
     onSelectPresetType: (preset) => {
       setPresetType(preset);
-      sendImmediate(`PresetType ${preset}`, `PresetType "${preset}"`);
+      void sendImmediate(`PresetType ${preset}`, `PresetType "${preset}"`);
     },
     activeToggles,
-    faderValues,
     encoderValues,
     panTilt,
     onPanTiltMove: (nextPan, nextTilt) => {
+      lastManualPosEditMsRef.current = Date.now();
+      markProgrammerActive();
       setPanTilt((prev) => ({
         ...prev,
         pan: nextPan,
@@ -591,6 +1044,9 @@ export function Ma2FullSurface({
         ...prev,
         pan: (nextPan + 1) / 2,
         tilt: (nextTilt + 1) / 2,
+        ...(presetType === "POSITION"
+          ? { "enc-1": (nextPan + 1) / 2, "enc-2": (nextTilt + 1) / 2 }
+          : {}),
       }));
       const panDeg = Math.round(
         nextPan * 270 * (panTilt.panInverted ? -1 : 1),
@@ -611,75 +1067,72 @@ export function Ma2FullSurface({
       );
     },
     onPanTiltDelta: (dxNorm, dyNorm) => {
+      lastManualPosEditMsRef.current = Date.now();
+      markProgrammerActive();
       const signedDx = dxNorm * (panTilt.panInverted ? -1 : 1);
       const signedDy = dyNorm * (panTilt.tiltInverted ? -1 : 1);
       const deltaPanDeg = signedDx * 135;
       const deltaTiltDeg = signedDy * 90;
 
-      setPanTilt((prev) => {
-        const nextPan = Math.max(-1, Math.min(1, prev.pan + signedDx));
-        const nextTilt = Math.max(-1, Math.min(1, prev.tilt + signedDy));
-        return { ...prev, pan: nextPan, tilt: nextTilt };
-      });
-      setEncoderValues((prev) => ({
+      setPanTilt((prev) => ({
         ...prev,
-        pan: (((prev.pan ?? 0.5) + signedDx / 2) % 1 + 1) % 1,
-        tilt: (((prev.tilt ?? 0.5) + signedDy / 2) % 1 + 1) % 1,
+        pan: Math.max(-1, Math.min(1, prev.pan + dxNorm)),
+        tilt: Math.max(-1, Math.min(1, prev.tilt + dyNorm)),
       }));
+      setEncoderValues((prev) => {
+        const nextPanEnc = (((prev.pan ?? 0.5) + dxNorm / 2) % 1 + 1) % 1;
+        const nextTiltEnc = (((prev.tilt ?? 0.5) + dyNorm / 2) % 1 + 1) % 1;
+        return {
+          ...prev,
+          pan: nextPanEnc,
+          tilt: nextTiltEnc,
+          ...(presetType === "POSITION"
+            ? { "enc-1": nextPanEnc, "enc-2": nextTiltEnc }
+            : {}),
+        };
+      });
 
-      if (Math.abs(deltaPanDeg) >= 0.05) {
+      if (Math.abs(deltaPanDeg) >= 0.01) {
         setAttrOffsets((prev) => ({
           ...prev,
-          Pan: Math.round(((prev.Pan ?? 0) + deltaPanDeg) * 10) / 10,
+          Pan: Math.round(((prev.Pan ?? 0) + deltaPanDeg) * 100) / 100,
         }));
         deltaAccRef.current?.push(
           "attr:Pan",
           deltaPanDeg,
           { label: "Pan", attrName: "Pan" },
           (sumDelta, meta) => {
-            const cmd = formatMa2RelativeAttributeCommand(
-              meta.attrName,
-              sumDelta,
-            );
-            if (!cmd) return;
-            dispatchRef.current({
-              nodeId: "attr-Pan",
-              controlName: meta.label,
-              telnetCommand: cmd,
-            });
+            emitAttrDelta(meta.attrName, meta.label, sumDelta);
           },
         );
       }
-      if (Math.abs(deltaTiltDeg) >= 0.05) {
+      if (Math.abs(deltaTiltDeg) >= 0.01) {
         setAttrOffsets((prev) => ({
           ...prev,
-          Tilt: Math.round(((prev.Tilt ?? 0) + deltaTiltDeg) * 10) / 10,
+          Tilt: Math.round(((prev.Tilt ?? 0) + deltaTiltDeg) * 100) / 100,
         }));
         deltaAccRef.current?.push(
           "attr:Tilt",
           deltaTiltDeg,
           { label: "Tilt", attrName: "Tilt" },
           (sumDelta, meta) => {
-            const cmd = formatMa2RelativeAttributeCommand(
-              meta.attrName,
-              sumDelta,
-            );
-            if (!cmd) return;
-            dispatchRef.current({
-              nodeId: "attr-Tilt",
-              controlName: meta.label,
-              telnetCommand: cmd,
-            });
+            emitAttrDelta(meta.attrName, meta.label, sumDelta);
           },
         );
       }
     },
     onPanTiltReset: () => {
+      lastManualPosEditMsRef.current = Date.now();
       setPanTilt((prev) => ({ ...prev, pan: 0, tilt: 0 }));
-      setEncoderValues((prev) => ({ ...prev, pan: 0.5, tilt: 0.5 }));
+      setEncoderValues((prev) => ({
+        ...prev,
+        pan: 0.5,
+        tilt: 0.5,
+        ...(presetType === "POSITION" ? { "enc-1": 0.5, "enc-2": 0.5 } : {}),
+      }));
       setAttrOffsets((prev) => ({ ...prev, Pan: 0, Tilt: 0 }));
-      sendImmediate("Reset Pan", `Attribute "Pan" At 0`);
-      sendImmediate("Reset Tilt", `Attribute "Tilt" At 0`);
+      void sendImmediate("Reset Pan", `Attribute "Pan" At 0`);
+      void sendImmediate("Reset Tilt", `Attribute "Tilt" At 0`);
     },
     onTogglePanLock: () =>
       setPanTilt((prev) => ({ ...prev, panLocked: !prev.panLocked })),
@@ -689,132 +1142,144 @@ export function Ma2FullSurface({
       setPanTilt((prev) => ({ ...prev, panInverted: !prev.panInverted })),
     onToggleTiltInvert: () =>
       setPanTilt((prev) => ({ ...prev, tiltInverted: !prev.tiltInverted })),
-    onFaderChange: (key, value) => {
-      setFaderValues((prev) => ({ ...prev, [key]: value }));
-    },
-    onFaderCommit: (key, label, cmd) => {
-      scheduleThrottled(key, label, cmd);
-    },
     onEncoderStep: (key, label, attrName, deltaNorm, nextVal) => {
-      setEncoderValues((prev) => ({ ...prev, [key]: nextVal }));
-      const deltaUnits = deltaNorm * getAttributeFullTurnUnits(attrName);
+      markProgrammerActive();
+      if (attrName === "Pan" || attrName === "Tilt") {
+        lastManualPosEditMsRef.current = Date.now();
+      }
+      setEncoderValues((prev) => ({
+        ...prev,
+        [key]: nextVal,
+        ...(presetType === "POSITION" && attrName === "Pan" ? { pan: nextVal } : {}),
+        ...(presetType === "POSITION" && attrName === "Tilt" ? { tilt: nextVal } : {}),
+      }));
+      const clicks = deltaNorm * MA2_ENCODER_CLICKS_PER_REV;
+      const deltaUnits = clicks * getMa2EncoderClickUnits(attrName, precision);
       setAttrOffsets((prev) => ({
         ...prev,
-        [attrName]: Math.round(((prev[attrName] ?? 0) + deltaUnits) * 10) / 10,
+        [attrName]: Math.round(
+          clampEncoderValue(attrName, (prev[attrName] ?? 0) + deltaUnits) * 100,
+        ) / 100,
       }));
+      if (presetType === "POSITION" && (attrName === "Pan" || attrName === "Tilt")) {
+        setPanTilt((prev) => ({
+          ...prev,
+          ...(attrName === "Pan"
+            ? { pan: Math.max(-1, Math.min(1, prev.pan + deltaNorm * 2)) }
+            : { tilt: Math.max(-1, Math.min(1, prev.tilt + deltaNorm * 2)) }),
+        }));
+      }
       deltaAccRef.current?.push(
         `attr:${attrName}`,
         deltaUnits,
         { label, attrName },
         (sumDelta, meta) => {
-          const cmd = formatMa2RelativeAttributeCommand(
-            meta.attrName,
-            sumDelta,
-          );
-          if (!cmd) return;
-          dispatchRef.current({
-            nodeId: `attr-${meta.attrName}`,
-            controlName: meta.label,
-            telnetCommand: cmd,
-          });
+          emitAttrDelta(meta.attrName, meta.label, sumDelta);
         },
       );
+    },
+    onEncoderReset: (key, label, attrName) => {
+      const attrKey = `attr:${attrName}`;
+      pendingAttrDeltaRef.current.delete(attrKey);
+      deltaAccRef.current?.clearKey(attrKey);
+      setAttrOffsets((prev) => ({ ...prev, [attrName]: 0 }));
+      setEncoderValues((prev) => ({
+        ...prev,
+        [key]: 0.5,
+        ...(attrName === "Pan" ? { pan: 0.5, ...(presetType === "POSITION" ? { "enc-1": 0.5 } : {}) } : {}),
+        ...(attrName === "Tilt" ? { tilt: 0.5, ...(presetType === "POSITION" ? { "enc-2": 0.5 } : {}) } : {}),
+      }));
+      if (attrName === "Pan") {
+        setPanTilt((prev) => ({ ...prev, pan: 0 }));
+      } else if (attrName === "Tilt") {
+        setPanTilt((prev) => ({ ...prev, tilt: 0 }));
+      }
+      void sendImmediate(`Reset ${label}`, `Attribute "${attrName}" At 0`);
     },
     onImmediateCommand: sendImmediate,
     onTokenKey: onAppendToken,
     onExecuteBuffer,
     onSelectPage: selectPage,
     showfile,
-    selectedFixtureIds,
+    selectedFixtureKeys,
+    activeFixtureKey,
+    programmerActiveKeys,
+    onStepSelection: handleStepSelection,
+    activeGroupId,
+    luaAllowed,
     attrOffsets,
+    encoderResetNonce,
+    liveDmx,
   };
 
   return (
-    <div className="flex flex-1 w-full flex-col bg-black">
-      {/* Touch-friendly horizontal mobile navigation (< 768px / HP) */}
+    <div className="ma2-app-shell flex w-full flex-col bg-black">
+      {/* Compact single-row mobile nav (< 768px portrait HP) */}
       <Ma2MobileNav
         activePage={activePage}
         onSelectPage={selectPage}
-        execTheme={execTheme}
-        onToggleExecTheme={() =>
-          setExecTheme((t) => (t === "dynamic" ? "fixed" : "dynamic"))
-        }
+        statusTone={statusTone}
+        statusLabel={statusLabel}
+        artnetActive={liveDmx.active}
+        onOpenSettings={onOpenSettings}
+        locked={locked}
+        onToggleLock={onToggleLock}
       />
 
-      <div className="flex flex-1 w-full items-stretch md:items-center justify-center overflow-x-auto bg-black p-1 sm:p-2">
+      <div className="ma2-stage-outer safe-px safe-pb flex flex-1 min-h-0 w-full items-stretch md:items-center justify-center bg-black py-1 md:py-2">
         <div
-          className={`mx-auto flex-1 md:flex-initial w-full rounded-xl border border-[#7c4d0d] bg-black p-1.5 sm:p-2 shadow-[0_0_40px_rgba(245,158,11,0.06)] md:aspect-[16/10] md:min-h-[430px] md:max-w-[min(100%,calc((100vh-66px)*1.6))] ${
-            activePage === "main"
-              ? "min-w-[720px] min-h-[470px] md:min-w-0"
-              : "min-h-[calc(100vh-118px)] md:min-h-[430px]"
+          className={`ma2-stage-frame mx-auto flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl border bg-black p-1.5 sm:p-2 transition-colors ${
+            statusTone === "offline"
+              ? "border-red-500/80 shadow-[0_0_28px_rgba(239,68,68,0.2)]"
+              : statusTone === "reconnecting"
+                ? "border-amber-400/75 shadow-[0_0_24px_rgba(251,191,36,0.16)]"
+                : statusTone === "sim"
+                  ? "border-dashed border-amber-500/60 shadow-[0_0_32px_rgba(245,158,11,0.06)]"
+                  : "border-[#7c4d0d] shadow-[0_0_40px_rgba(245,158,11,0.06)]"
           }`}
         >
-          <div className="flex h-full gap-2">
-          {/* Main Interactive Page Stage */}
-          <div className="min-w-0 flex-1">
-            {activePage === "main" ? (
-              <Ma2MainPage ctrl={ctrl} />
-            ) : activePage === "layout-view" ? (
-              <Ma2LayoutViewPage
-                ctrl={ctrl}
-                showfile={showfile}
-                selectedFixtureIds={selectedFixtureIds}
-                onSetSelectedFixtureIds={setSelectedFixtureIds}
-                onUpdateFixtures={handleUpdateFixtures}
-                onSyncFromTelnet={handleSyncFromTelnet}
-                onImportXmlFile={handleImportXmlFile}
-                isSyncing={isSyncing}
-              />
-            ) : activePage === "pos-maker" ? (
-              <Ma2PosMakerPage ctrl={ctrl} />
-            ) : activePage === "pos-presets" ? (
-              <Ma2PosPresetsPage
-                ctrl={ctrl}
-                showfile={showfile}
-                selectedFixtureIds={selectedFixtureIds}
-                onOpenStoreDialog={handleOpenStoreDialog}
-                onSyncFromTelnet={handleSyncFromTelnet}
-                isSyncing={isSyncing}
-                onSelectPage={selectPage}
-              />
-            ) : activePage === "encoder" ? (
-              <Ma2EncoderPage ctrl={ctrl} />
-            ) : activePage === "exec-1-15" ? (
-              <Ma2ExecFadersPage ctrl={ctrl} startExec={1} />
-            ) : activePage === "exec-16-30" ? (
-              <Ma2ExecFadersPage ctrl={ctrl} startExec={16} />
-            ) : activePage === "actions-buttons" ? (
-              <Ma2ActionsButtonsPage ctrl={ctrl} />
-            ) : (
-              <Ma2MastersPage ctrl={ctrl} />
-            )}
-          </div>
+          <div className="flex flex-1 min-h-0 gap-1.5 sm:gap-2">
+            <div className="min-w-0 min-h-0 flex-1 overflow-hidden">
+              {activePage === "layout-view" ? (
+                <Ma2LayoutViewPage
+                  ctrl={ctrl}
+                  showfile={showfile}
+                  selectedFixtureKeys={selectedFixtureKeys}
+                  onSetSelectedFixtureKeys={handleSetSelectedFixtureKeys}
+                  onSyncFromTelnet={handleSyncFromTelnet}
+                  isSyncing={isSyncing}
+                />
+              ) : activePage === "pos-maker" ? (
+                <Ma2PosMakerPage ctrl={ctrl} />
+              ) : activePage === "pos-presets" ? (
+                <Ma2PosPresetsPage
+                  ctrl={ctrl}
+                  showfile={showfile}
+                  selectedFixtureKeys={selectedFixtureKeys}
+                  onOpenStoreDialog={handleOpenStoreDialog}
+                  onSyncFromTelnet={handleSyncFromTelnet}
+                  isSyncing={isSyncing}
+                  onSelectPage={selectPage}
+                />
+              ) : (
+                <Ma2EncoderPage ctrl={ctrl} />
+              )}
+            </div>
 
-          {/* Persistent Right TouchOSC Sidebar */}
-          <Ma2Sidebar
-            activePage={activePage}
-            onSelectPage={selectPage}
-            execTheme={execTheme}
-            onToggleExecTheme={() =>
-              setExecTheme((t) => (t === "dynamic" ? "fixed" : "dynamic"))
-            }
-            screenNumber={screenNumber}
-            onChangeScreen={(delta) => {
-              const next = Math.max(1, Math.min(6, screenNumber + delta));
-              setScreenNumber(next);
-              sendImmediate(`Screen ${next}`, `View ${next}`);
-            }}
-            faderPage={faderPage}
-            buttonPage={buttonPage}
-            onChangeFaderPage={ctrl.onChangeFaderPage}
-            onChangeButtonPage={ctrl.onChangeButtonPage}
-            locked={locked}
-          />
+            <Ma2Sidebar
+              activePage={activePage}
+              onSelectPage={selectPage}
+              statusTone={statusTone}
+              statusLabel={statusLabel}
+              artnetActive={liveDmx.active}
+              onOpenSettings={onOpenSettings}
+              locked={locked}
+              onToggleLock={onToggleLock}
+            />
+          </div>
         </div>
       </div>
-      </div>
 
-      {/* Store / Overwrite / Merge / Update / Delete / Label Popup */}
       {storeDialog ? (
         <Ma2StoreDialog
           target={storeDialog}
@@ -842,7 +1307,7 @@ export function Ma2FullSurface({
                     ? "/remove"
                     : "";
 
-            const safeLabel = (labelName ?? "").replace(/["\r\n;]/g, " ").trim();
+            const safeLabel = sanitizeMa2QuotedText(labelName ?? "");
             const namePart =
               safeLabel && method !== "remove" ? ` "${safeLabel}"` : "";
             const cmd = [
@@ -855,71 +1320,83 @@ export function Ma2FullSurface({
               .filter(Boolean)
               .join(" ");
 
-            sendImmediate(`Store 2.${presetId} (${method})`, cmd);
-
-            setShowfile((prev) => ({
-              ...prev,
-              positionPresets: prev.positionPresets.map((p) =>
-                p.id === presetId
-                  ? {
-                      ...p,
-                      name:
-                        method === "remove"
-                          ? ""
-                          : safeLabel ||
-                            p.name ||
-                            `Pos ${String(presetId).padStart(2, "0")}`,
-                      occupied: method !== "remove",
-                      mode: scope,
-                    }
-                  : p,
-              ),
-            }));
             setStoreDialog(null);
+            void sendImmediate(`Store 2.${presetId} (${method})`, cmd).then(
+              (ok) => {
+                if (!ok && isRealConnected) return;
+                setShowfile((prev) => ({
+                  ...prev,
+                  positionPresets: prev.positionPresets.map((p) =>
+                    p.id === presetId
+                      ? {
+                          ...p,
+                          name:
+                            method === "remove"
+                              ? ""
+                              : safeLabel ||
+                                p.name ||
+                                `Pos ${String(presetId).padStart(2, "0")}`,
+                          occupied: method !== "remove",
+                          mode: scope,
+                        }
+                      : p,
+                  ),
+                }));
+              },
+            );
           }}
           onConfirmUpdate={({ presetId, method }) => {
             const flag =
               method === "add"
                 ? "/addnewcontent /noconfirm"
                 : "/noconfirm";
-            sendImmediate(
+            void sendImmediate(
               `Update 2.${presetId}`,
               `Update Preset 2.${presetId} ${flag}`,
             );
             setStoreDialog(null);
           }}
           onConfirmDelete={(presetId) => {
-            sendImmediate(
+            setStoreDialog(null);
+            void sendImmediate(
               `Delete 2.${presetId}`,
               `Delete Preset 2.${presetId} /noconfirm`,
-            );
-            setShowfile((prev) => ({
-              ...prev,
-              positionPresets: prev.positionPresets.map((p) =>
-                p.id === presetId
-                  ? {
-                      ...p,
-                      name: "",
-                      occupied: false,
-                      mode: undefined,
-                    }
-                  : p,
-              ),
-            }));
-            setStoreDialog(null);
+            ).then((ok) => {
+              if (!ok && isRealConnected) return;
+              setShowfile((prev) => ({
+                ...prev,
+                positionPresets: prev.positionPresets.map((p) =>
+                  p.id === presetId
+                    ? {
+                        ...p,
+                        name: "",
+                        occupied: false,
+                        mode: undefined,
+                      }
+                    : p,
+                ),
+              }));
+            });
           }}
           onConfirmLabel={(presetId, nextName) => {
-            sendImmediate(
-              `Label 2.${presetId}`,
-              `Label Preset 2.${presetId} "${nextName}"`,
-            );
-            setShowfile((prev) => ({
-              ...prev,
-              positionPresets: prev.positionPresets.map((p) =>
-                p.id === presetId ? { ...p, name: nextName } : p,
-              ),
-            }));
+            const safeName = sanitizeMa2QuotedText(nextName);
+            if (!safeName) {
+              setStoreDialog(null);
+              return;
+            }
             setStoreDialog(null);
+            void sendImmediate(
+              `Label 2.${presetId}`,
+              `Label Preset 2.${presetId} "${safeName}"`,
+            ).then((ok) => {
+              if (!ok && isRealConnected) return;
+              setShowfile((prev) => ({
+                ...prev,
+                positionPresets: prev.positionPresets.map((p) =>
+                  p.id === presetId ? { ...p, name: safeName } : p,
+                ),
+              }));
+            });
           }}
         />
       ) : null}

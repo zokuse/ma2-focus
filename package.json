@@ -1,14 +1,17 @@
 {
-  "name": "virtual-grandma2-console",
-  "version": "1.0.0",
+  "name": "ma2-focus",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "dev": "vite --port 3000 --host",
     "build": "vite build",
+    "build:exe": "node desktop/build-portable.mjs",
+    "build:apk": "node android/build-apk.mjs",
+    "build:apk:debug": "node android/build-apk.mjs --debug",
     "start": "node server.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

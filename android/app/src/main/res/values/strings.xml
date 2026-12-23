@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MA2 Focus</string>
+    <string name="app_subtitle">FOH Remote for MA2 Focus Server</string>
+    <string name="app_version_format">App version %1$s</string>
+
+    <string name="section_manual">MANUAL CONNECTION</string>
+    <string name="hint_server_url">PC IP or address (e.g. 192.168.1.50:3000)</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_connecting">Connecting…</string>
+    <string name="action_scan">Scan</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_remove">Remove</string>
+
+    <string name="section_discovered">AVAILABLE SERVERS</string>
+    <string name="discovery_scanning">Searching local network…</string>
+    <string name="discovery_empty">No server found automatically</string>
+    <string name="discovery_empty_hint">Make sure MA2 Focus Server has Network access ON and is on the same network, or enter the PC IP above.</string>
+    <plurals name="discovery_found_count">
+        <item quantity="one">%1$d server found</item>
+        <item quantity="other">%1$d servers found</item>
+    </plurals>
+
+    <string name="section_recent">RECENT SERVERS</string>
+    <string name="recent_hint">Long-press an entry to remove</string>
+
+    <string name="badge_online">ONLINE</string>
+    <string name="badge_token">AUTH</string>
+    <string name="badge_saved">SAVED</string>
+
+    <string name="auto_connect_title">Reconnecting to last server…</string>
+    <string name="status_last_server_offline">Last server (%1$s) is currently offline. Pick a server below or tap Scan.</string>
+
+    <string name="error_invalid_url">Enter a valid IP address or http:// URL (e.g. 192.168.1.50:3000).</string>
+    <string name="error_server_unreachable">Cannot reach %1$s. Verify MA2 Focus Server has Network access ON and is allowed through Windows Firewall.</string>
+    <string name="error_no_browser">No browser available to open external link.</string>
+
+    <string name="remove_recent_title">Remove saved server?</string>
+    <string name="remove_recent_message">Remove %1$s from recent servers?</string>
+
+    <string name="loading_console">Loading console…</string>
+    <string name="reconnect_title">Connection Lost</string>
+    <string name="reconnect_checking">Checking server…</string>
+    <string name="reconnect_default_reason">Lost connection to the desktop server.</string>
+    <string name="reconnect_waiting">Waiting for server (%1$s)</string>
+    <string name="reconnect_restored">Server is back online. Reloading…</string>
+    <string name="action_retry_now">Retry Now</string>
+    <string name="action_switch_server">Switch Server</string>
+
+    <string name="menu_button_desc">Console menu</string>
+    <string name="menu_title_format">Console • %1$s</string>
+    <string name="menu_reload">Reload Console</string>
+    <string name="menu_settings">Display &amp; Settings</string>
+    <string name="menu_switch_server">Switch Server</string>
+    <string name="menu_exit">Exit App</string>
+
+    <string name="settings_title">Display &amp; Settings</string>
+    <string name="settings_orientation">Screen Orientation</string>
+    <string name="orientation_auto">Auto (Rotate)</string>
+    <string name="orientation_landscape">Landscape</string>
+    <string name="orientation_portrait">Portrait</string>
+    <string name="settings_keep_awake">Keep screen awake during show</string>
+    <string name="settings_auto_connect">Auto-connect to last server on launch</string>
+    <string name="settings_menu_button">Show floating quick-menu button</string>
+    <string name="settings_menu_hint">You can always open this menu using the back button or edge swipe.</string>
+
+    <string name="toast_renderer_recovered">Display recovered automatically</string>
+    <string name="toast_back_menu_hint">Swipe or press Back for Menu &amp; Settings</string>
+</resources>

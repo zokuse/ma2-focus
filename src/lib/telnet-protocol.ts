@@ -8,53 +8,86 @@ export interface ParsedTelnetOutput {
   isSetupBlocked: boolean;
   remoteDisabled: boolean;
   errorLine: string | null;
+  warningLine: string | null;
   replyLine: string;
 }
 
 /**
- * Strip Telnet IAC option negotiation sequences (0xFF ...) from raw TCP chunks.
+ * Stateful Telnet IAC option negotiation stripper (0xFF ...) that safely
+ * buffers incomplete sequences split across multiple TCP chunks.
  */
-export function stripTelnetIac(buffer: Buffer): string {
-  const bytes: number[] = [];
-  let i = 0;
+export class TelnetIacStripper {
+  private pending: number[] = [];
 
-  while (i < buffer.length) {
-    const b = buffer[i];
-    if (b === 0xff && i + 1 < buffer.length) {
-      const cmd = buffer[i + 1];
-      if (cmd === 250) {
-        i += 2;
-        while (i < buffer.length - 1) {
-          if (buffer[i] === 0xff && buffer[i + 1] === 240) {
-            i += 2;
+  process(chunk: Buffer): string {
+    const input =
+      this.pending.length > 0
+        ? Buffer.concat([Buffer.from(this.pending), chunk])
+        : chunk;
+    this.pending = [];
+
+    const bytes: number[] = [];
+    let i = 0;
+
+    while (i < input.length) {
+      const b = input[i];
+      if (b === 0xff) {
+        if (i + 1 >= input.length) {
+          this.pending = [0xff];
+          break;
+        }
+        const cmd = input[i + 1];
+        if (cmd === 250) {
+          // Subnegotiation: IAC SB ... IAC SE
+          let endIdx = -1;
+          for (let j = i + 2; j < input.length - 1; j += 1) {
+            if (input[j] === 0xff && input[j + 1] === 240) {
+              endIdx = j + 2;
+              break;
+            }
+          }
+          if (endIdx === -1) {
+            this.pending = Array.from(input.subarray(i));
             break;
           }
-          i += 1;
+          i = endIdx;
+          continue;
         }
+        if (cmd >= 251 && cmd <= 254) {
+          if (i + 2 >= input.length) {
+            this.pending = Array.from(input.subarray(i));
+            break;
+          }
+          i += 3;
+          continue;
+        }
+        i += 2;
         continue;
       }
-      if (cmd >= 251 && cmd <= 254 && i + 2 < buffer.length) {
-        i += 3;
-        continue;
+
+      if (b !== 0x00) {
+        bytes.push(b);
       }
-      i += 2;
-      continue;
+      i += 1;
     }
 
-    if (b !== 0x00) {
-      bytes.push(b);
-    }
-    i += 1;
+    return Buffer.from(bytes).toString("utf8");
   }
 
-  return Buffer.from(bytes).toString("utf8");
+  reset(): void {
+    this.pending = [];
+  }
 }
 
 // eslint-disable-next-line no-control-regex
 const ANSI_REGEX = /\x1b\[[0-9;?]*[A-Za-z]/g;
-const PROMPT_REGEX = /([^\r\n]*\[[^\]]+\]>)\s*$/;
+export const MA2_PROMPT_REGEX =
+  /([^\r\n]*(?:\[[^\]]+\]|EditSetup(?:\/[^\r\n>]+)?)\s*>)\s*$/;
 const LOGIN_PROMPT_REGEX = /Please login\s*!/i;
-const ERROR_LINE_REGEX = /(Error\s*#\d+.*|Login failed.*|Login incorrect.*|No login.*|Unknown command.*|Warning:.*|Illegal .*)/i;
+const SETUP_PROMPT_REGEX = /\[(setup|patch|editsetup)\]/i;
+const ERROR_LINE_REGEX =
+  /^(?:Error\s*#\d+.*|Login failed.*|Login incorrect.*|No login.*|Unknown command.*|Illegal .*)/i;
+const WARNING_LINE_REGEX = /^Warning:.*$/i;
 
 /**
  * Remove ANSI escape sequences and normalize CRLF line endings.
@@ -67,9 +100,28 @@ export function cleanTelnetText(raw: string): string {
 }
 
 /**
+ * Check whether accumulated cleaned Telnet text ends with a grandMA2 CLI prompt.
+ */
+export function endsWithMa2Prompt(rawText: string): boolean {
+  const clean = cleanTelnetText(rawText);
+  if (MA2_PROMPT_REGEX.test(clean)) return true;
+  if (LOGIN_PROMPT_REGEX.test(clean)) return true;
+  return false;
+}
+
+/**
+ * Sanitize free-form text before placing it inside grandMA2 double quotes.
+ */
+export function sanitizeMa2QuotedText(input: string): string {
+  // eslint-disable-next-line no-control-regex
+  return input.replace(/[\x00-\x1f\x7f"';\\]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
  * Inspect accumulated grandMA2 Telnet output chunk(s).
- * Matches MA2Client.js logic: checks `>` presence cleanly while also extracting
- * named prompts (`Administrator[Fixture]>`) and blocking menus (`[Setup]`, `[Patch]`).
+ * Extracts named prompts (`Administrator[Fixture]>`) and checks blocking menus
+ * (`[Setup]`, `[Patch]`, `[EditSetup]`) against the prompt line rather than
+ * arbitrary fixture/group names in output.
  */
 export function parseMa2TelnetOutput(
   rawText: string,
@@ -81,17 +133,20 @@ export function parseMa2TelnetOutput(
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const promptMatch = cleanText.match(PROMPT_REGEX);
+  const promptMatch = cleanText.match(MA2_PROMPT_REGEX);
   const prompt = promptMatch ? promptMatch[1].trim() : null;
-  const hasPrompt = Boolean(prompt) || cleanText.includes(">");
+  const hasPrompt = Boolean(prompt) || /(^|\n)\s*[^\n]*>\s*$/.test(cleanText);
   const lower = cleanText.toLowerCase();
 
   const needsLogin = LOGIN_PROMPT_REGEX.test(cleanText);
   const isGuestLogin = /logged in as user\b[^\n]*\bguest\b/i.test(cleanText);
+
+  // Check prompt lines only so fixture/group names like "[Setup] Light" don't false-positive.
+  const promptLines = rawLines.filter((line) => /\[[^\]]+\]>/.test(line));
   const isSetupBlocked =
-    lower.includes("[setup]") ||
-    lower.includes("[patch]") ||
-    lower.includes("[editsetup]");
+    (prompt !== null && SETUP_PROMPT_REGEX.test(prompt)) ||
+    promptLines.some((line) => SETUP_PROMPT_REGEX.test(line));
+
   const remoteDisabled = lower.includes("remote commandline disabled");
 
   const normalizedSent = sentCommand?.trim();
@@ -101,12 +156,16 @@ export function parseMa2TelnetOutput(
     if (prompt && normalizedSent && line === `${prompt}${normalizedSent}`) {
       return false;
     }
-    if (/^[^\n]*\[[^\]]+\]>$/.test(line)) return false;
+    if (/^(?:\s*EditSetup(?:\/[^\r\n>]+)?|[^\n]*\[[^\]]+\])\s*>$/.test(line)) {
+      return false;
+    }
     return true;
   });
 
   const errorLine =
     contentLines.find((line) => ERROR_LINE_REGEX.test(line)) ?? null;
+  const warningLine =
+    contentLines.find((line) => WARNING_LINE_REGEX.test(line)) ?? null;
   const replyLine =
     errorLine ??
     contentLines[contentLines.length - 1] ??
@@ -122,6 +181,7 @@ export function parseMa2TelnetOutput(
     isSetupBlocked,
     remoteDisabled,
     errorLine,
+    warningLine,
     replyLine,
   };
 }

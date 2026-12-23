@@ -2,27 +2,33 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Lock, LockOpen } from "lucide-react";
-import { clamp01, computeEncoderAngleDelta, pointerAngleFromCenter } from "@/lib/fader-rotary-math";
+import {
+  MA2_ENCODER_CLICK_NORM,
+  clamp01,
+  computeEncoderAngleDelta,
+  consumeEncoderDetents,
+  pointerAngleFromCenter,
+} from "@/lib/fader-rotary-math";
+import {
+  isMatchingPointer,
+  shouldAcceptPointerDown,
+} from "@/lib/pointer-input";
 
 export type Ma2PageId =
-  | "main"
   | "layout-view"
   | "pos-maker"
   | "pos-presets"
-  | "encoder"
-  | "exec-1-15"
-  | "exec-16-30"
-  | "actions-buttons"
-  | "masters";
+  | "encoder";
 
 export type EncoderPrecision = "normal" | "fine" | "ultra";
-export type ExecBankTheme = "dynamic" | "fixed";
+export type ConsoleStatusTone = "sim" | "connected" | "reconnecting" | "offline";
 
 export type KeyVariant =
   | "dark"
   | "olive"
   | "blue"
   | "red"
+  | "clear"
   | "amberActive"
   | "yellowTab";
 
@@ -31,10 +37,17 @@ const KEY_VARIANT_STYLES: Record<KeyVariant, string> = {
   olive: "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b] hover:bg-[#2a2809]",
   blue: "border-[#2563eb] bg-[#0a1c52] text-[#f59e0b] hover:bg-[#10296e]",
   red: "border-[#991b1b] bg-[#3b0707] text-[#fca5a5] hover:bg-[#520a0a]",
+  clear:
+    "border-neutral-300/75 bg-[#18181b] text-neutral-100 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] hover:bg-[#26262b]",
   amberActive:
     "border-[#f59e0b] bg-[#573806] text-[#fde047] shadow-[0_0_10px_rgba(245,158,11,0.35)]",
   yellowTab:
     "border-[#fde047] bg-[#facc15] text-[#111111] font-semibold shadow-[0_0_12px_rgba(250,204,21,0.45)]",
+};
+
+const KEY_ACTIVE_STYLE_OVERRIDES: Partial<Record<KeyVariant, string>> = {
+  red: "border-red-400 bg-red-800/90 text-red-50 shadow-[0_0_12px_rgba(239,68,68,0.45)]",
+  blue: "border-blue-400 bg-blue-700/90 text-blue-50 shadow-[0_0_12px_rgba(59,130,246,0.45)]",
 };
 
 interface Ma2KeyButtonProps {
@@ -65,11 +78,9 @@ export function Ma2KeyButton({
   const [pressed, setPressed] = useState(false);
   const pointerIdRef = useRef<number | null>(null);
 
-  const effectiveVariant: KeyVariant = active
-    ? variant === "blue"
-      ? "amberActive"
-      : "amberActive"
-    : variant;
+  const activeStyle = active
+    ? (KEY_ACTIVE_STYLE_OVERRIDES[variant] ?? KEY_VARIANT_STYLES.amberActive)
+    : KEY_VARIANT_STYLES[variant];
 
   return (
     <button
@@ -78,11 +89,13 @@ export function Ma2KeyButton({
       aria-pressed={active || pressed}
       aria-disabled={locked || undefined}
       onPointerDown={(e) => {
-        if (locked) return;
-        if (e.pointerType === "mouse" && e.button !== 0) return;
-        e.preventDefault();
+        if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
+        if (pointerIdRef.current !== null) return;
+        if (e.pointerType === "mouse") {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        }
         pointerIdRef.current = e.pointerId;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
         setPressed(true);
         if (typeof navigator !== "undefined" && navigator.vibrate) {
           navigator.vibrate(10);
@@ -90,18 +103,19 @@ export function Ma2KeyButton({
         onPress?.();
       }}
       onPointerUp={(e) => {
-        if (pointerIdRef.current !== e.pointerId) return;
+        if (!isMatchingPointer(pointerIdRef.current, e.pointerId)) return;
         pointerIdRef.current = null;
         setPressed(false);
         onRelease?.();
       }}
       onPointerCancel={(e) => {
-        if (pointerIdRef.current !== e.pointerId) return;
+        if (!isMatchingPointer(pointerIdRef.current, e.pointerId)) return;
         pointerIdRef.current = null;
         setPressed(false);
+        onRelease?.();
       }}
       onKeyDown={(e) => {
-        if (locked) return;
+        if (locked || e.repeat) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           setPressed(true);
@@ -114,19 +128,19 @@ export function Ma2KeyButton({
           onRelease?.();
         }
       }}
-      className={`touch-none select-none flex flex-col items-center justify-center rounded-[5px] border text-center leading-tight transition-transform duration-75 focus-visible:outline-2 focus-visible:outline-amber-300 ${
-        KEY_VARIANT_STYLES[effectiveVariant]
-      } ${pressed ? "scale-[0.96] brightness-125" : ""} ${
+      className={`touch-manipulation select-none min-w-0 overflow-hidden flex flex-col items-center justify-center rounded-[5px] border text-center leading-tight transition-transform duration-75 focus-visible:outline-2 focus-visible:outline-amber-300 ${activeStyle} ${pressed ? "scale-[0.96] brightness-125" : ""} ${
         locked ? "cursor-not-allowed opacity-75" : "cursor-pointer"
       } ${className}`}
     >
       {children ?? (
         <>
-          <span className="px-1 text-[clamp(11px,1.15vw,15px)] font-medium tracking-tight">
-            {label}
-          </span>
+          {label ? (
+            <span className="max-w-full truncate px-1 text-[clamp(10px,1.02vw,15px)] font-medium tracking-tight">
+              {label}
+            </span>
+          ) : null}
           {subLabel ? (
-            <span className="text-[clamp(9px,0.85vw,11px)] opacity-85">
+            <span className="max-w-full truncate px-0.5 text-[clamp(8px,0.78vw,11px)] opacity-85">
               {subLabel}
             </span>
           ) : null}
@@ -136,171 +150,118 @@ export function Ma2KeyButton({
   );
 }
 
-interface Ma2VerticalFaderProps {
-  label: string;
-  value: number;
-  theme?: ExecBankTheme;
-  showLabel?: boolean;
-  locked?: boolean;
-  className?: string;
-  onChange: (next: number) => void;
-  onCommit?: (next: number) => void;
+const PRECISION_SHORT_LABEL: Record<EncoderPrecision, string> = {
+  normal: "NORM",
+  fine: "FINE",
+  ultra: "ULTRA",
+};
+
+interface Ma2HapticsBridge {
+  tick?: () => void;
+  tap?: () => void;
 }
 
-export function Ma2VerticalFader({
-  label,
-  value,
-  theme = "dynamic",
-  showLabel = true,
-  locked = false,
-  className = "",
-  onChange,
-  onCommit,
-}: Ma2VerticalFaderProps) {
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const pointerIdRef = useRef<number | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const valueRef = useRef(value);
-  useEffect(() => {
-    valueRef.current = value;
-  }, [value]);
+let lastHapticTickMs = 0;
 
-  const updateFromClientY = (clientY: number) => {
-    const el = trackRef.current;
-    if (!el) return valueRef.current;
-    const rect = el.getBoundingClientRect();
-    if (rect.height <= 0) return valueRef.current;
-    const ratio = clamp01(1 - (clientY - rect.top) / rect.height);
-    onChange(ratio);
-    return ratio;
-  };
+function triggerHapticTick() {
+  if (typeof window === "undefined") return;
+  const now = performance.now();
+  if (now - lastHapticTickMs < 35) return;
+  lastHapticTickMs = now;
+  const bridge = (window as unknown as { MA2Haptics?: Ma2HapticsBridge }).MA2Haptics;
+  if (bridge?.tick) {
+    bridge.tick();
+    return;
+  }
+  if (typeof navigator !== "undefined" && navigator.vibrate) {
+    navigator.vibrate(14);
+  }
+}
 
-  const pct = Math.round(clamp01(value) * 100);
-  const fillClass = theme === "fixed" ? "bg-[#1a3488]" : "bg-[#6b4208]";
-  const capClass = theme === "fixed" ? "bg-[#4f83ff]" : "bg-[#f59e0b]";
-  const borderClass =
-    theme === "fixed" ? "border-[#1d4ed8]" : "border-[#9A6414]";
-
-  return (
-    <div
-      ref={trackRef}
-      role="slider"
-      tabIndex={locked ? -1 : 0}
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-      aria-valuetext={`${pct}%`}
-      aria-disabled={locked || undefined}
-      onPointerDown={(e) => {
-        if (locked) return;
-        if (e.pointerType === "mouse" && e.button !== 0) return;
-        e.preventDefault();
-        pointerIdRef.current = e.pointerId;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        setDragging(true);
-        const next = updateFromClientY(e.clientY);
-        onCommit?.(next);
-      }}
-      onPointerMove={(e) => {
-        if (locked || pointerIdRef.current !== e.pointerId) return;
-        const next = updateFromClientY(e.clientY);
-        onCommit?.(next);
-      }}
-      onPointerUp={(e) => {
-        if (pointerIdRef.current !== e.pointerId) return;
-        pointerIdRef.current = null;
-        setDragging(false);
-        const next = updateFromClientY(e.clientY);
-        onCommit?.(next);
-      }}
-      onPointerCancel={(e) => {
-        if (pointerIdRef.current === e.pointerId) {
-          pointerIdRef.current = null;
-          setDragging(false);
-        }
-      }}
-      onKeyDown={(e) => {
-        if (locked) return;
-        const step = e.shiftKey ? 0.1 : 0.05;
-        let next: number | null = null;
-        if (e.key === "ArrowUp" || e.key === "ArrowRight") next = clamp01(value + step);
-        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") next = clamp01(value - step);
-        else if (e.key === "Home") next = 0;
-        else if (e.key === "End") next = 1;
-        if (next !== null) {
-          e.preventDefault();
-          onChange(next);
-          onCommit?.(next);
-        }
-      }}
-      className={`touch-none select-none group relative overflow-hidden rounded-[5px] border bg-[#030303] focus-visible:outline-2 focus-visible:outline-amber-300 ${borderClass} ${
-        locked ? "cursor-not-allowed opacity-75" : "cursor-ns-resize"
-      } ${className}`}
-    >
-      {showLabel ? (
-        <span className="pointer-events-none absolute top-2 left-0 right-0 z-10 text-center text-[clamp(9px,0.9vw,12px)] text-neutral-300">
-          {label}
-        </span>
-      ) : null}
-
-      <div
-        className={`pointer-events-none absolute right-0 bottom-0 left-0 ${fillClass}`}
-        style={{ height: `${pct}%` }}
-      >
-        <div className={`h-[6px] w-full rounded-t-[3px] ${capClass}`} />
-      </div>
-
-      <span
-        className={`pointer-events-none absolute right-1 bottom-1 z-10 rounded bg-black/75 px-1 font-mono text-[9px] text-amber-200 transition-opacity ${
-          dragging ? "opacity-100" : "opacity-0 group-hover:opacity-90"
-        }`}
-      >
-        {pct}
-      </span>
-    </div>
-  );
+function triggerHapticTap() {
+  if (typeof window === "undefined") return;
+  const bridge = (window as unknown as { MA2Haptics?: Ma2HapticsBridge }).MA2Haptics;
+  if (bridge?.tap) {
+    bridge.tap();
+    return;
+  }
+  if (typeof navigator !== "undefined" && navigator.vibrate) {
+    navigator.vibrate(22);
+  }
 }
 
 interface Ma2RotaryEncoderProps {
   label: string;
   subLabel?: string;
+  valueLabel?: string;
   value: number;
   precision?: EncoderPrecision;
   locked?: boolean;
   className?: string;
   onStep: (deltaNormalized: number, nextValue: number) => void;
+  onReset?: () => void;
 }
 
 export function Ma2RotaryEncoder({
   label,
   subLabel,
+  valueLabel,
   value,
   precision = "normal",
   locked = false,
   className = "",
   onStep,
+  onReset,
 }: Ma2RotaryEncoderProps) {
   const wheelRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
   const prevAngleRef = useRef<number | null>(null);
-  const [isTurning, setIsTurning] = useState(false);
+  const pendingDeltaRef = useRef(0);
+  const downInfoRef = useRef<{ x: number; y: number; moved: boolean } | null>(
+    null,
+  );
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(
+    null,
+  );
   const valueRef = useRef(value);
+  const wheelDegRef = useRef(0);
+  const [spinning, setSpinning] = useState(false);
   useEffect(() => {
     valueRef.current = value;
   }, [value]);
 
-  const scale = precision === "ultra" ? 0.08 : precision === "fine" ? 0.3 : 1;
-  const dotAngleDeg = value * 360 - 90;
-
   const onStepRef = useRef(onStep);
-  const scaleRef = useRef(scale);
   const lockedRef = useRef(locked);
   useEffect(() => {
     onStepRef.current = onStep;
-    scaleRef.current = scale;
     lockedRef.current = locked;
-  }, [onStep, scale, locked]);
+  }, [onStep, locked]);
+
+  useEffect(() => {
+    pendingDeltaRef.current = 0;
+    lastTapRef.current = null;
+  }, [precision, locked]);
+
+  const advanceClicksRef = useRef<(clicks: number, haptic?: boolean) => void>(
+    () => {},
+  );
+  useEffect(() => {
+    advanceClicksRef.current = (clicks: number, haptic = false) => {
+      if (clicks === 0) return;
+      const deltaNorm = clicks * MA2_ENCODER_CLICK_NORM;
+      const nextVal = (((valueRef.current + deltaNorm) % 1) + 1) % 1;
+      valueRef.current = nextVal;
+      wheelDegRef.current += clicks * (360 * MA2_ENCODER_CLICK_NORM);
+      if (ringRef.current) {
+        ringRef.current.style.transform = `rotate(${wheelDegRef.current}deg)`;
+      }
+      if (haptic && Math.abs(clicks) <= 2) {
+        triggerHapticTick();
+      }
+      onStepRef.current(deltaNorm, nextVal);
+    };
+  });
 
   useEffect(() => {
     const el = wheelRef.current;
@@ -308,10 +269,8 @@ export function Ma2RotaryEncoder({
     const handleWheel = (e: WheelEvent) => {
       if (lockedRef.current) return;
       e.preventDefault();
-      const deltaNorm = -Math.sign(e.deltaY) * 0.02 * scaleRef.current;
-      const nextVal = ((valueRef.current + deltaNorm) % 1 + 1) % 1;
-      valueRef.current = nextVal;
-      onStepRef.current(deltaNorm, nextVal);
+      const clicks = -Math.sign(e.deltaY);
+      advanceClicksRef.current(clicks, false);
     };
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
@@ -327,114 +286,184 @@ export function Ma2RotaryEncoder({
       aria-valuemax={100}
       aria-valuenow={Math.round(clamp01(value) * 100)}
       aria-disabled={locked || undefined}
+      title={
+        onReset && !locked
+          ? `${label} — Double-tap untuk reset ke 0`
+          : label
+      }
       onPointerDown={(e) => {
-        if (locked) return;
-        if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
+        if (pointerIdRef.current !== null) return;
         e.preventDefault();
         const rect = e.currentTarget.getBoundingClientRect();
-        prevAngleRef.current = pointerAngleFromCenter(
-          e.clientX,
-          e.clientY,
-          rect.left + rect.width / 2,
-          rect.top + rect.height / 2,
-        );
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const deadzone = Math.max(8, Math.min(rect.width, rect.height) * 0.14);
+        const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+        prevAngleRef.current =
+          dist < deadzone
+            ? null
+            : pointerAngleFromCenter(e.clientX, e.clientY, cx, cy);
+        downInfoRef.current = { x: e.clientX, y: e.clientY, moved: false };
+        pendingDeltaRef.current = 0;
         pointerIdRef.current = e.pointerId;
-        setIsTurning(true);
+        setSpinning(true);
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }}
       onPointerMove={(e) => {
-        if (locked || pointerIdRef.current !== e.pointerId) return;
+        if (locked || !isMatchingPointer(pointerIdRef.current, e.pointerId)) {
+          return;
+        }
+        if (
+          downInfoRef.current &&
+          !downInfoRef.current.moved &&
+          Math.hypot(
+            e.clientX - downInfoRef.current.x,
+            e.clientY - downInfoRef.current.y,
+          ) > 8
+        ) {
+          downInfoRef.current.moved = true;
+        }
         const rect = e.currentTarget.getBoundingClientRect();
-        const curAngle = pointerAngleFromCenter(
-          e.clientX,
-          e.clientY,
-          rect.left + rect.width / 2,
-          rect.top + rect.height / 2,
-        );
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+        if (dist < Math.max(8, Math.min(rect.width, rect.height) * 0.14)) {
+          prevAngleRef.current = null;
+          return;
+        }
+        const curAngle = pointerAngleFromCenter(e.clientX, e.clientY, cx, cy);
         if (prevAngleRef.current !== null) {
           const baseDeltaNorm = computeEncoderAngleDelta({
             prevAngleRad: prevAngleRef.current,
             nextAngleRad: curAngle,
             fine: false,
           });
-          // Gate only raw angle noise before precision scaling so Fine/Ultra stays responsive
-          if (Math.abs(baseDeltaNorm) > 0.0004) {
-            const deltaNorm = baseDeltaNorm * scale;
-            const nextVal = ((valueRef.current + deltaNorm) % 1 + 1) % 1;
-            valueRef.current = nextVal;
-            onStep(deltaNorm, nextVal);
+          const { clicks, remainingNorm } = consumeEncoderDetents({
+            pendingNorm: pendingDeltaRef.current,
+            baseDeltaNorm,
+          });
+          pendingDeltaRef.current = remainingNorm;
+          if (clicks !== 0) {
+            advanceClicksRef.current(clicks, true);
           }
         }
         prevAngleRef.current = curAngle;
       }}
       onPointerUp={(e) => {
-        if (pointerIdRef.current !== e.pointerId) return;
+        if (!isMatchingPointer(pointerIdRef.current, e.pointerId)) return;
+        const down = downInfoRef.current;
         pointerIdRef.current = null;
         prevAngleRef.current = null;
-        setIsTurning(false);
+        downInfoRef.current = null;
+        pendingDeltaRef.current = 0;
+        setSpinning(false);
+
+        if (!locked && onReset && down && !down.moved) {
+          const now = performance.now();
+          const prev = lastTapRef.current;
+          if (
+            prev &&
+            now - prev.time <= 320 &&
+            Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 28
+          ) {
+            lastTapRef.current = null;
+            wheelDegRef.current = 0;
+            if (ringRef.current) {
+              ringRef.current.style.transform = "rotate(0deg)";
+            }
+            triggerHapticTap();
+            onReset();
+          } else {
+            lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+          }
+        }
       }}
       onPointerCancel={(e) => {
-        if (pointerIdRef.current === e.pointerId) {
+        if (isMatchingPointer(pointerIdRef.current, e.pointerId)) {
           pointerIdRef.current = null;
           prevAngleRef.current = null;
-          setIsTurning(false);
+          downInfoRef.current = null;
+          pendingDeltaRef.current = 0;
+          setSpinning(false);
         }
       }}
       onKeyDown={(e) => {
         if (locked) return;
-        const step = (e.shiftKey ? 0.05 : 0.02) * scale;
+        // Mimic grandMA2 Push & Turn (Shift = 5x speed multiplier)
+        const clicks = e.shiftKey ? 5 : 1;
         if (e.key === "ArrowUp" || e.key === "ArrowRight") {
           e.preventDefault();
-          const nextVal = ((valueRef.current + step) % 1 + 1) % 1;
-          valueRef.current = nextVal;
-          onStep(step, nextVal);
+          advanceClicksRef.current(clicks, false);
         } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
           e.preventDefault();
-          const nextVal = ((valueRef.current - step) % 1 + 1) % 1;
-          valueRef.current = nextVal;
-          onStep(-step, nextVal);
+          advanceClicksRef.current(-clicks, false);
         }
       }}
-      className={`touch-none select-none relative flex aspect-square items-center justify-center rounded-full border-2 bg-[#402604] shadow-inner transition-colors focus-visible:outline-2 focus-visible:outline-amber-300 ${
-        isTurning
-          ? "border-[#fde047] shadow-[0_0_16px_rgba(250,204,21,0.4)]"
-          : "border-[#92580a]"
-      } ${
-        locked ? "cursor-not-allowed opacity-75" : "cursor-grab active:cursor-grabbing"
+      data-spinning={spinning && !locked ? "true" : "false"}
+      data-locked={locked ? "true" : "false"}
+      className={`ma2-enc-shell touch-none select-none relative flex aspect-square items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-amber-300 ${
+        locked ? "cursor-not-allowed opacity-60" : "cursor-grab active:cursor-grabbing"
       } ${className}`}
     >
-      {/* Rotating indicator dot on outer track */}
+      {/* Rotating machined outer ring + sculpted dimple indicator (direct GPU transform, zero React lag) */}
       <div
-        className="pointer-events-none absolute inset-0"
-        style={{ transform: `rotate(${dotAngleDeg}deg)` }}
+        ref={ringRef}
+        className="pointer-events-none absolute inset-0 rounded-full will-change-transform"
+        style={{ transform: "rotate(0deg)" }}
       >
-        <div
-          className={`mx-auto mt-[8%] rounded-full transition-transform ${
-            isTurning
-              ? "h-3 w-3 scale-110 bg-[#fde047] shadow-[0_0_12px_#fde047]"
-              : "h-2.5 w-2.5 bg-[#fb923c] shadow-[0_0_8px_#fb923c]"
+        <div className="ma2-enc-track absolute inset-0 rounded-full" />
+        <span
+          className={`relative mx-auto mt-[3.6%] block aspect-square w-[5.4%] min-w-[5px] max-w-[9px] rounded-full transition-colors ${
+            locked
+              ? "bg-red-400 shadow-[0_0_6px_rgba(239,68,68,0.85)]"
+              : spinning
+                ? "bg-[#fde047] shadow-[0_0_10px_rgba(250,204,21,0.95),0_0_4px_rgba(254,240,138,0.9)]"
+                : "bg-[#facc15]/90 shadow-[0_0_5px_rgba(250,204,21,0.55),inset_0_1px_1px_rgba(254,249,195,0.45)]"
           }`}
         />
       </div>
 
-      {/* Inner black hub matching TouchOSC concentric look */}
-      <div className="pointer-events-none flex h-[54%] w-[54%] flex-col items-center justify-center rounded-full border border-[#92580a] bg-[#060606] text-center">
-        <span className="text-[clamp(14px,2vw,28px)] font-normal tracking-wide text-[#f59e0b]">
-          {label}
-        </span>
-        {subLabel ? (
-          <span className="px-1 font-mono text-[10px] leading-tight text-amber-200/85">
-            {subLabel}
+      {/* Deep black recessed trough groove separating outer & inner dual wheel */}
+      <div
+        data-locked={locked ? "true" : "false"}
+        className="ma2-enc-moat pointer-events-none flex h-[74%] w-[74%] items-center justify-center rounded-full"
+      >
+        {/* Raised matte-satin inner cap matching physical grandMA3 encoder */}
+        <div
+          data-locked={locked ? "true" : "false"}
+          className="ma2-enc-oled flex h-[86%] w-[86%] flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-center"
+        >
+          <span
+            className={`max-w-full truncate uppercase tracking-[0.16em] leading-none ${
+              subLabel
+                ? "text-[clamp(10px,1.05vw,13px)] font-semibold text-neutral-400"
+                : "text-[clamp(9px,0.88vw,11px)] font-medium text-neutral-400"
+            }`}
+          >
+            {subLabel ? subLabel : label}
           </span>
-        ) : null}
+          {valueLabel ? (
+            <span
+              className={`max-w-full truncate font-mono tabular-nums text-[clamp(14px,1.6vw,21px)] font-bold leading-tight ${
+                valueLabel === "LOCKED" ? "text-red-300" : "text-neutral-50"
+              }`}
+            >
+              {valueLabel}
+            </span>
+          ) : null}
+          <span className="font-mono text-[clamp(7.5px,0.68vw,9px)] leading-none tracking-widest text-neutral-500">
+            {subLabel ? `${label} · ${PRECISION_SHORT_LABEL[precision]}` : PRECISION_SHORT_LABEL[precision]}
+          </span>
+        </div>
       </div>
     </div>
   );
 }
 
 interface Ma2PanTiltPadProps {
-  pan: number; // -1..1 visual puck position
-  tilt: number; // -1..1 visual puck position
+  pan: number;
+  tilt: number;
   panLocked: boolean;
   tiltLocked: boolean;
   panInverted: boolean;
@@ -480,285 +509,231 @@ export function Ma2PanTiltPad({
 
   return (
     <div
-      ref={padRef}
-      onPointerDown={(e) => {
-        if (locked) return;
-        if ((e.target as HTMLElement).closest("button")) return;
-        if (e.pointerType === "mouse" && e.button !== 0) return;
-        e.preventDefault();
-        pointerIdRef.current = e.pointerId;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        prevPosRef.current = { x: e.clientX, y: e.clientY };
+      className={`flex flex-col overflow-hidden rounded-[6px] border border-[#9A6414] bg-[#060606] ${
+        locked ? "opacity-75" : ""
+      } ${className}`}
+    >
+      {/* Top strip: mode + invert controls (kept outside the XY drag area) */}
+      <div className="flex shrink-0 items-center justify-between gap-1 border-b border-[#9A6414]/40 bg-[#0b0a07] px-1.5 py-1">
+        <button
+          type="button"
+          onClick={() => setPadMode((m) => (m === "rel" ? "abs" : "rel"))}
+          title={
+            padMode === "rel"
+              ? "Mode Relatif (mengubah dari nilai terakhir console)"
+              : "Mode Absolut (lompat ke sudut koordinat pad)"
+          }
+          className={`min-h-[30px] min-w-[44px] rounded border px-2 py-0.5 text-[10px] font-bold transition-colors ${
+            padMode === "rel"
+              ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
+              : "border-cyan-500/60 bg-cyan-500/20 text-cyan-200"
+          }`}
+        >
+          {padMode === "rel" ? "REL" : "ABS"}
+        </button>
 
-        if (padMode === "abs") {
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onTogglePanInvert}
+            className={`min-h-[30px] rounded border px-2 py-0.5 text-[10px] leading-none transition-colors ${
+              panInverted
+                ? "border-amber-400 bg-amber-500/35 font-semibold text-amber-100"
+                : "border-[#9A6414]/45 bg-[#12100a] text-[#f59e0b]/90 hover:bg-amber-500/15"
+            }`}
+          >
+            Pan Inv
+          </button>
+          <button
+            type="button"
+            onClick={onToggleTiltInvert}
+            className={`min-h-[30px] rounded border px-2 py-0.5 text-[10px] leading-none transition-colors ${
+              tiltInverted
+                ? "border-amber-400 bg-amber-500/35 font-semibold text-amber-100"
+                : "border-[#9A6414]/45 bg-[#12100a] text-[#f59e0b]/90 hover:bg-amber-500/15"
+            }`}
+          >
+            Tilt Inv
+          </button>
+        </div>
+      </div>
+
+      {/* Clean central XY drag canvas (zero floating buttons inside) */}
+      <div
+        ref={padRef}
+        role="application"
+        tabIndex={locked ? -1 : 0}
+        aria-label="Pan Tilt XY Pad"
+        aria-disabled={locked || undefined}
+        onKeyDown={(e) => {
+          if (locked) return;
+          const step = (e.shiftKey ? 0.08 : 0.03) * scale;
+          let dx = 0;
+          let dy = 0;
+          if (e.key === "ArrowLeft" && !panLocked) dx = -step;
+          else if (e.key === "ArrowRight" && !panLocked) dx = step;
+          else if (e.key === "ArrowUp" && !tiltLocked) dy = step;
+          else if (e.key === "ArrowDown" && !tiltLocked) dy = -step;
+          else return;
+
+          e.preventDefault();
+          if (padMode === "rel" && onRelativeDelta) {
+            onRelativeDelta(dx, dy);
+          } else {
+            onMove(
+              Math.max(-1, Math.min(1, pan + dx)),
+              Math.max(-1, Math.min(1, tilt + dy)),
+            );
+          }
+        }}
+        onPointerDown={(e) => {
+          if (!shouldAcceptPointerDown(e.pointerType, e.button, locked)) return;
+          if (pointerIdRef.current !== null) return;
+          e.preventDefault();
+          pointerIdRef.current = e.pointerId;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          prevPosRef.current = { x: e.clientX, y: e.clientY };
+
+          if (padMode === "abs") {
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+              const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+              const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
+              const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
+              onMove(nextPan, nextTilt);
+            }
+          }
+        }}
+        onPointerMove={(e) => {
+          if (locked || !isMatchingPointer(pointerIdRef.current, e.pointerId)) {
+            return;
+          }
           const rect = e.currentTarget.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
+          if (!rect.width || !rect.height) return;
+
+          if (padMode === "abs") {
             const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
             const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
             const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
             const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
             onMove(nextPan, nextTilt);
-          }
-        }
-      }}
-      onPointerMove={(e) => {
-        if (locked || pointerIdRef.current !== e.pointerId) return;
-        const rect = e.currentTarget.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-
-        if (padMode === "abs") {
-          const rawPan = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-          const rawTilt = 1 - ((e.clientY - rect.top) / rect.height) * 2;
-          const nextPan = panLocked ? pan : Math.max(-1, Math.min(1, rawPan));
-          const nextTilt = tiltLocked ? tilt : Math.max(-1, Math.min(1, rawTilt));
-          onMove(nextPan, nextTilt);
-        } else if (prevPosRef.current) {
-          const rawDx = ((e.clientX - prevPosRef.current.x) / rect.width) * 2 * scale;
-          const rawDy = -((e.clientY - prevPosRef.current.y) / rect.height) * 2 * scale;
-          const dx = panLocked ? 0 : rawDx;
-          const dy = tiltLocked ? 0 : rawDy;
-          if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) {
-            if (onRelativeDelta) {
-              onRelativeDelta(dx, dy);
-            } else {
-              onMove(
-                Math.max(-1, Math.min(1, pan + dx)),
-                Math.max(-1, Math.min(1, tilt + dy)),
-              );
+          } else if (prevPosRef.current) {
+            const rawDx = ((e.clientX - prevPosRef.current.x) / rect.width) * 2 * scale;
+            const rawDy = -((e.clientY - prevPosRef.current.y) / rect.height) * 2 * scale;
+            const dx = panLocked ? 0 : rawDx;
+            const dy = tiltLocked ? 0 : rawDy;
+            if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) {
+              if (onRelativeDelta) {
+                onRelativeDelta(dx, dy);
+              } else {
+                onMove(
+                  Math.max(-1, Math.min(1, pan + dx)),
+                  Math.max(-1, Math.min(1, tilt + dy)),
+                );
+              }
             }
           }
-        }
-        prevPosRef.current = { x: e.clientX, y: e.clientY };
-      }}
-      onPointerUp={(e) => {
-        if (pointerIdRef.current !== e.pointerId) return;
-        pointerIdRef.current = null;
-        prevPosRef.current = null;
-      }}
-      onPointerCancel={(e) => {
-        if (pointerIdRef.current === e.pointerId) {
+          prevPosRef.current = { x: e.clientX, y: e.clientY };
+        }}
+        onPointerUp={(e) => {
+          if (!isMatchingPointer(pointerIdRef.current, e.pointerId)) return;
           pointerIdRef.current = null;
           prevPosRef.current = null;
-        }
-      }}
-      className={`touch-none select-none relative overflow-hidden rounded-[6px] border border-[#9A6414] bg-[#060606] ${
-        locked ? "cursor-not-allowed opacity-75" : "cursor-crosshair"
-      } ${className}`}
-    >
-      {/* Rel / Abs toggle pill (top-left) */}
-      <button
-        type="button"
-        onClick={() => setPadMode((m) => (m === "rel" ? "abs" : "rel"))}
-        title={
-          padMode === "rel"
-            ? "Mode Relatif (mengubah dari nilai terakhir console)"
-            : "Mode Absolut (lompat ke sudut koordinat pad)"
-        }
-        className={`absolute top-1.5 left-1.5 z-10 min-h-[30px] rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors ${
-          padMode === "rel"
-            ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
-            : "border-cyan-500/60 bg-cyan-500/20 text-cyan-200"
+        }}
+        onPointerCancel={(e) => {
+          if (isMatchingPointer(pointerIdRef.current, e.pointerId)) {
+            pointerIdRef.current = null;
+            prevPosRef.current = null;
+          }
+        }}
+        className={`touch-none select-none relative flex-1 min-h-[160px] overflow-hidden bg-[#060606] focus-visible:outline-2 focus-visible:outline-amber-300 ${
+          locked ? "cursor-not-allowed" : "cursor-crosshair"
         }`}
       >
-        {padMode === "rel" ? "REL" : "ABS"}
-      </button>
-      {/* Crosshair Axes */}
-      <div
-        className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#8c5a12]"
-        style={{ left: `${puckLeftPct}%` }}
-      />
-      <div
-        className="pointer-events-none absolute right-0 left-0 h-px bg-[#8c5a12]"
-        style={{ top: `${puckTopPct}%` }}
-      />
+        <div
+          className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#8c5a12]"
+          style={{ left: `${puckLeftPct}%` }}
+        />
+        <div
+          className="pointer-events-none absolute right-0 left-0 h-px bg-[#8c5a12]"
+          style={{ top: `${puckTopPct}%` }}
+        />
+        <div
+          className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f59e0b] shadow-[0_0_12px_#f59e0b]"
+          style={{ left: `${puckLeftPct}%`, top: `${puckTopPct}%` }}
+        />
+      </div>
 
-      {/* Glowing Amber Puck */}
-      <div
-        className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f59e0b] shadow-[0_0_12px_#f59e0b]"
-        style={{ left: `${puckLeftPct}%`, top: `${puckTopPct}%` }}
-      />
+      {/* Bottom strip: axis locks + reset */}
+      <div className="flex shrink-0 items-center justify-between gap-1 border-t border-[#9A6414]/40 bg-[#0b0a07] px-1.5 py-1">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onTogglePanLock}
+            title={panLocked ? "Buka kunci sumbu Pan" : "Kunci sumbu Pan"}
+            className={`flex min-h-[30px] items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+              panLocked
+                ? "border-red-400 bg-red-900/70 text-red-100"
+                : "border-[#9A6414]/45 bg-[#12100a] text-[#f59e0b] hover:bg-amber-500/15"
+            }`}
+          >
+            <span>Pan</span>
+            {panLocked ? (
+              <Lock className="size-3 text-red-200" />
+            ) : (
+              <LockOpen className="size-3 text-[#f59e0b]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleTiltLock}
+            title={tiltLocked ? "Buka kunci sumbu Tilt" : "Kunci sumbu Tilt"}
+            className={`flex min-h-[30px] items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+              tiltLocked
+                ? "border-red-400 bg-red-900/70 text-red-100"
+                : "border-[#9A6414]/45 bg-[#12100a] text-[#f59e0b] hover:bg-amber-500/15"
+            }`}
+          >
+            <span>Tilt</span>
+            {tiltLocked ? (
+              <Lock className="size-3 text-red-200" />
+            ) : (
+              <LockOpen className="size-3 text-[#f59e0b]" />
+            )}
+          </button>
+        </div>
 
-      {/* Tilt Invert button (top-center) */}
-      <button
-        type="button"
-        onClick={onToggleTiltInvert}
-        className={`absolute top-1.5 left-1/2 -translate-x-1/2 rounded-md px-2.5 py-1 text-[10px] leading-tight transition-colors ${
-          tiltInverted
-            ? "bg-amber-500/35 font-semibold text-amber-200"
-            : "text-[#f59e0b]/95 hover:bg-amber-500/15"
-        }`}
-      >
-        Tilt Invert
-      </button>
-
-      {/* Pan Invert button (mid-left) */}
-      <button
-        type="button"
-        onClick={onTogglePanInvert}
-        className={`absolute top-1/2 left-1.5 -translate-y-1/2 rounded-md px-2 py-1.5 text-left text-[10px] leading-tight transition-colors ${
-          panInverted
-            ? "bg-amber-500/35 font-semibold text-amber-200"
-            : "text-[#f59e0b]/95 hover:bg-amber-500/15"
-        }`}
-      >
-        Pan
-        <br />
-        Invert
-      </button>
-
-      {/* Pan + lock toggle (mid-right) */}
-      <button
-        type="button"
-        onClick={onTogglePanLock}
-        title={panLocked ? "Buka kunci sumbu Pan" : "Kunci sumbu Pan"}
-        className="absolute top-1/2 right-1.5 flex -translate-y-1/2 flex-col items-center rounded-md px-2 py-1.5 text-xs font-medium text-[#f59e0b] hover:bg-amber-500/15"
-      >
-        <span>Pan</span>
-        {panLocked ? (
-          <Lock className="mt-0.5 size-3.5 text-red-400" />
-        ) : (
-          <LockOpen className="mt-0.5 size-3.5 text-[#f59e0b]" />
-        )}
-      </button>
-
-      {/* Tilt + lock toggle (bottom-center) */}
-      <button
-        type="button"
-        onClick={onToggleTiltLock}
-        title={tiltLocked ? "Buka kunci sumbu Tilt" : "Kunci sumbu Tilt"}
-        className="absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#f59e0b] hover:bg-amber-500/15"
-      >
-        <span>Tilt</span>
-        {tiltLocked ? (
-          <Lock className="size-3.5 text-red-400" />
-        ) : (
-          <LockOpen className="size-3.5 text-[#f59e0b]" />
-        )}
-      </button>
-
-      {/* Reset Pan / Tilt (bottom-right red text button) */}
-      <button
-        type="button"
-        onClick={onReset}
-        className="absolute right-1.5 bottom-1.5 rounded-md border border-red-500/35 bg-red-950/35 px-2.5 py-1 text-right text-[10px] font-medium leading-tight text-red-400 hover:bg-red-900/45"
-      >
-        Reset
-        <br />
-        Pan / Tilt
-      </button>
+        <button
+          type="button"
+          onClick={onReset}
+          className="min-h-[30px] rounded border border-red-500/45 bg-red-950/60 px-2.5 py-0.5 text-[10px] font-medium leading-none text-red-200 hover:bg-red-900/70"
+        >
+          Reset
+        </button>
+      </div>
     </div>
   );
 }
 
-interface Ma2SidebarProps {
-  activePage: Ma2PageId;
-  onSelectPage: (page: Ma2PageId) => void;
-  execTheme: ExecBankTheme;
-  onToggleExecTheme: () => void;
-  screenNumber: number;
-  onChangeScreen: (delta: number) => void;
-  faderPage: number;
-  buttonPage: number;
-  onChangeFaderPage: (delta: number) => void;
-  onChangeButtonPage: (delta: number) => void;
-  locked: boolean;
-}
-
-const SIDEBAR_TABS: Array<{ id: Ma2PageId; label: string; sub?: string }> = [
+const FOCUS_TABS: Array<{ id: Ma2PageId; label: string; sub?: string }> = [
   { id: "layout-view", label: "Layout", sub: "View" },
   { id: "pos-maker", label: "Pos", sub: "Maker" },
   { id: "pos-presets", label: "Pos", sub: "Presets" },
   { id: "encoder", label: "Encoder" },
-  { id: "exec-1-15", label: "Exec", sub: "1 - 15" },
-  { id: "exec-16-30", label: "Exec", sub: "16 - 30" },
-  { id: "actions-buttons", label: "Actions", sub: "Buttons" },
-  { id: "masters", label: "Masters" },
 ];
 
-export function Ma2MobileNav({
-  activePage,
-  onSelectPage,
-  execTheme,
-  onToggleExecTheme,
-}: {
-  activePage: Ma2PageId;
-  onSelectPage: (page: Ma2PageId) => void;
-  execTheme: ExecBankTheme;
-  onToggleExecTheme: () => void;
-}) {
-  const showDynamicToggle =
-    activePage === "exec-1-15" ||
-    activePage === "exec-16-30" ||
-    activePage === "actions-buttons";
+const STATUS_DOT_COLOR: Record<ConsoleStatusTone, string> = {
+  connected: "bg-emerald-400 shadow-[0_0_8px_#34d399]",
+  reconnecting: "bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]",
+  sim: "bg-amber-400 shadow-[0_0_8px_#fbbf24]",
+  offline: "bg-red-500 animate-pulse shadow-[0_0_10px_#ef4444]",
+};
 
-  return (
-    <nav
-      aria-label="Navigasi Mobile TouchOSC"
-      className="flex md:hidden w-full items-center gap-1.5 overflow-x-auto border-b border-neutral-800 bg-[#08080a] px-2 py-2"
-    >
-      <button
-        type="button"
-        onClick={() => onSelectPage("main")}
-        className={`min-h-[42px] shrink-0 rounded-md border px-3.5 text-xs font-semibold ${
-          activePage === "main"
-            ? "border-[#fde047] bg-[#facc15] text-black"
-            : "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b]"
-        }`}
-      >
-        Main
-      </button>
-      {SIDEBAR_TABS.map((tab) => {
-        const isActive = activePage === tab.id;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onSelectPage(tab.id)}
-            className={`min-h-[42px] shrink-0 rounded-md border px-3 text-xs font-semibold whitespace-nowrap ${
-              isActive
-                ? "border-[#fde047] bg-[#facc15] text-black"
-                : "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b]"
-            }`}
-          >
-            {tab.label}
-            {tab.sub ? ` ${tab.sub}` : ""}
-          </button>
-        );
-      })}
-      {showDynamicToggle ? (
-        <button
-          type="button"
-          onClick={onToggleExecTheme}
-          className={`min-h-[42px] shrink-0 rounded-md border px-3 text-xs font-semibold ${
-            execTheme === "fixed"
-              ? "border-[#f59e0b] bg-[#573806] text-[#fde047]"
-              : "border-[#2563eb] bg-[#0a1c52] text-[#f59e0b]"
-          }`}
-        >
-          {execTheme === "fixed" ? "Fixed Page 20" : "Dynamic"}
-        </button>
-      ) : null}
-    </nav>
-  );
-}
-
-export function Ma2Sidebar({
-  activePage,
-  onSelectPage,
-  execTheme,
-  onToggleExecTheme,
-  screenNumber,
-  onChangeScreen,
-  faderPage,
-  buttonPage,
-  onChangeFaderPage,
-  onChangeButtonPage,
-  locked,
-}: Ma2SidebarProps) {
-  const [clock, setClock] = useState("21:20");
-
+function useClock(): string {
+  const [clock, setClock] = useState("00:00");
   useEffect(() => {
-    const updateClock = () => {
+    const update = () => {
       setClock(
         new Date().toLocaleTimeString("en-GB", {
           hour: "2-digit",
@@ -766,54 +741,184 @@ export function Ma2Sidebar({
         }),
       );
     };
-    updateClock();
-    const timer = setInterval(updateClock, 30_000);
+    update();
+    const timer = setInterval(update, 30_000);
     return () => clearInterval(timer);
   }, []);
+  return clock;
+}
 
-  const showDynamicToggle =
-    activePage === "exec-1-15" ||
-    activePage === "exec-16-30" ||
-    activePage === "actions-buttons";
-  const showFdpg = activePage === "exec-1-15" || activePage === "exec-16-30";
-  const showBnpg = activePage === "actions-buttons";
+export function Ma2MobileNav({
+  activePage,
+  onSelectPage,
+  statusTone,
+  statusLabel,
+  artnetActive = false,
+  onOpenSettings,
+  locked,
+  onToggleLock,
+}: {
+  activePage: Ma2PageId;
+  onSelectPage: (page: Ma2PageId) => void;
+  statusTone: ConsoleStatusTone;
+  statusLabel: string;
+  artnetActive?: boolean;
+  onOpenSettings: () => void;
+  locked: boolean;
+  onToggleLock: () => void;
+}) {
+  return (
+    <nav
+      aria-label="Navigasi Fokus Mobile"
+      className="ma2-mobile-nav-wrap safe-px safe-pt flex md:hidden w-full items-center gap-1 border-b border-neutral-900 bg-[#050507] pb-1.5"
+    >
+      <div className="grid flex-1 grid-cols-4 gap-1">
+        {FOCUS_TABS.map((tab) => {
+          const isActive = activePage === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onSelectPage(tab.id)}
+              className={`min-h-[40px] rounded-[5px] border px-1 text-[11px] font-semibold leading-tight transition-colors ${
+                isActive
+                  ? "border-[#fde047] bg-[#facc15] text-black"
+                  : "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b]"
+              }`}
+            >
+              {tab.id === "layout-view"
+                ? "Layout"
+                : tab.id === "pos-maker"
+                  ? "Maker"
+                  : tab.id === "pos-presets"
+                    ? "Presets"
+                    : "Encoder"}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Status button (MA2 + Art-Net DMX stacked) opens Koneksi / Cmd / Log modal */}
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        aria-label="Pengaturan Koneksi dan Command Line"
+        title={`${statusLabel} · Art-Net ${artnetActive ? "LIVE" : "OFF"} — Koneksi / Command Line / Riwayat`}
+        className={`flex h-[40px] shrink-0 flex-col items-start justify-center gap-0.5 rounded-[5px] border px-2 text-[9px] font-bold leading-none tracking-wide transition-colors ${
+          statusTone === "offline"
+            ? "border-red-500/80 bg-red-950/75 text-red-200"
+            : statusTone === "sim"
+              ? "border-amber-500/60 bg-amber-950/40 text-amber-200"
+              : statusTone === "reconnecting"
+                ? "border-amber-400/70 bg-amber-950/50 text-amber-100"
+                : "border-emerald-500/50 bg-[#0c1510] text-emerald-200"
+        }`}
+      >
+        <span className="flex items-center gap-1">
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_COLOR[statusTone]}`} />
+          <span>{statusLabel}</span>
+        </span>
+        <span
+          className={`flex items-center gap-1 ${
+            artnetActive ? "" : "text-zinc-500"
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+              artnetActive ? "bg-emerald-400" : "bg-zinc-600"
+            }`}
+          />
+          <span>DMX</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleLock}
+        aria-label={locked ? "Buka Kunci Konsol" : "Kunci Konsol"}
+        title={locked ? "Buka Kunci Konsol" : "Kunci Konsol"}
+        className={`flex h-[40px] w-[38px] shrink-0 items-center justify-center rounded-[5px] border ${
+          locked
+            ? "border-[#f59e0b] bg-[#573806] text-[#fde047]"
+            : "border-[#991b1b] bg-[#3b0707] text-[#fca5a5]"
+        }`}
+      >
+        {locked ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
+      </button>
+    </nav>
+  );
+}
+
+interface Ma2SidebarProps {
+  activePage: Ma2PageId;
+  onSelectPage: (page: Ma2PageId) => void;
+  statusTone: ConsoleStatusTone;
+  statusLabel: string;
+  artnetActive?: boolean;
+  onOpenSettings: () => void;
+  locked: boolean;
+  onToggleLock: () => void;
+}
+
+export function Ma2Sidebar({
+  activePage,
+  onSelectPage,
+  statusTone,
+  statusLabel,
+  artnetActive = false,
+  onOpenSettings,
+  locked,
+  onToggleLock,
+}: Ma2SidebarProps) {
+  const clock = useClock();
 
   return (
     <aside
-      aria-label="Navigasi halaman TouchOSC"
-      className="hidden md:flex h-full w-[clamp(76px,8.5vw,104px)] shrink-0 flex-col justify-between gap-1.5"
+      aria-label="Navigasi Fokus grandMA2"
+      className="ma2-sidebar-wrap hidden md:flex h-full w-[clamp(74px,9vw,108px)] shrink-0 flex-col justify-between gap-1.5"
     >
-      {/* Top-right widget: Dynamic/Fixed toggle OR Clock (click returns to Main) */}
-      {showDynamicToggle ? (
-        <Ma2KeyButton
-          label={execTheme === "fixed" ? "Fixed" : "Dynamic"}
-          subLabel={execTheme === "fixed" ? "Page 20" : undefined}
-          variant="blue"
-          active={execTheme === "fixed"}
-          locked={locked}
-          onPress={onToggleExecTheme}
-          className="h-[10%] min-h-[38px] w-full"
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => onSelectPage("main")}
-          title="Kembali ke Main Console"
-          className={`flex h-[10%] min-h-[38px] w-full flex-col items-center justify-center rounded-[5px] border px-1 transition-colors ${
-            activePage === "main"
-              ? "border-[#9A6414]/60 bg-[#0b0b0b]"
-              : "border-[#9A6414] bg-[#141106] hover:bg-[#221c09]"
-          }`}
-        >
-          <span className="font-mono text-[clamp(14px,1.6vw,21px)] leading-tight text-[#f59e0b]">
-            {clock}
+      {/* Top: Clock + Combined MA2 & Art-Net DMX Status (tap to open Koneksi / Cmd / Log) */}
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        title={`${statusLabel} · Art-Net ${artnetActive ? "LIVE" : "OFF"} — Tap untuk Koneksi / Command Line / Log`}
+        aria-label={`${statusLabel} dan Art-Net ${artnetActive ? "aktif" : "mati"} — Buka Koneksi dan Command Line`}
+        className={`flex h-[13%] min-h-[44px] w-full flex-col items-center justify-center gap-0.5 rounded-[5px] border px-1 transition-colors ${
+          statusTone === "offline"
+            ? "border-red-500/80 bg-red-950/70 hover:bg-red-900/70"
+            : statusTone === "sim"
+              ? "border-amber-500/65 bg-amber-950/35 hover:bg-amber-900/40"
+              : statusTone === "reconnecting"
+                ? "border-amber-400/75 bg-amber-950/45 hover:bg-amber-900/50"
+                : "border-[#9A6414] bg-[#100e06] hover:bg-[#1e1908]"
+        }`}
+      >
+        <span className="font-mono text-[clamp(13px,1.55vw,21px)] leading-none text-[#f59e0b]">
+          {clock}
+        </span>
+        <span className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[clamp(8px,0.72vw,9.5px)] font-bold uppercase leading-none tracking-wide text-neutral-300">
+          <span className="flex items-center gap-0.5">
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_COLOR[statusTone]}`} />
+            <span>{statusLabel}</span>
           </span>
-        </button>
-      )}
+          <span
+            className={`flex items-center gap-0.5 ${
+              artnetActive ? "text-neutral-300" : "text-zinc-500"
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                artnetActive ? "bg-emerald-400" : "bg-zinc-600"
+              }`}
+            />
+            <span>DMX</span>
+          </span>
+        </span>
+      </button>
 
-      {/* Middle 7 Sidebar Tabs */}
-      <div className="flex flex-1 flex-col gap-1">
-        {SIDEBAR_TABS.map((tab) => {
+      {/* Middle: 4 Large Focus Tabs */}
+      <div className="flex flex-1 min-h-0 flex-col gap-1.5">
+        {FOCUS_TABS.map((tab) => {
           const isActive = activePage === tab.id;
           return (
             <Ma2KeyButton
@@ -821,78 +926,31 @@ export function Ma2Sidebar({
               label={tab.label}
               subLabel={tab.sub}
               variant={isActive ? "yellowTab" : "olive"}
-              onPress={() => onSelectPage(isActive ? "main" : tab.id)}
-              className="flex-1"
+              onPress={() => onSelectPage(tab.id)}
+              className="flex-1 min-h-0"
             />
           );
         })}
       </div>
 
-      {/* Bottom-right control: Fdpg+/- OR Bnpg+/- OR Screen 1 Up/Down */}
-      {showFdpg ? (
-        <div className="flex h-[14%] min-h-[54px] flex-col gap-1">
-          <Ma2KeyButton
-            label="Fdpg+"
-            locked={locked}
-            onPress={() => onChangeFaderPage(1)}
-            className="flex-1"
-            title={`Fader Page + (Saat ini Page ${faderPage})`}
-          />
-          <Ma2KeyButton
-            label="Fdpg-"
-            locked={locked}
-            onPress={() => onChangeFaderPage(-1)}
-            className="flex-1"
-            title={`Fader Page - (Saat ini Page ${faderPage})`}
-          />
-        </div>
-      ) : showBnpg ? (
-        <div className="flex h-[14%] min-h-[54px] flex-col gap-1">
-          <Ma2KeyButton
-            label="Bnpg+"
-            locked={locked}
-            onPress={() => onChangeButtonPage(1)}
-            className="flex-1"
-            title={`Button Page + (Saat ini Page ${buttonPage})`}
-          />
-          <Ma2KeyButton
-            label="Bnpg-"
-            locked={locked}
-            onPress={() => onChangeButtonPage(-1)}
-            className="flex-1"
-            title={`Button Page - (Saat ini Page ${buttonPage})`}
-          />
-        </div>
-      ) : (
-        <div className="flex h-[14%] min-h-[54px] flex-col rounded-[5px] border border-[#9A6414] bg-[#0b0b0b] p-0.5">
-          <button
-            type="button"
-            disabled={locked}
-            onClick={() => onChangeScreen(1)}
-            aria-label="Screen Berikutnya"
-            className="flex flex-1 items-center justify-center text-[10px] text-[#f59e0b] hover:bg-amber-500/15 disabled:opacity-60"
-          >
-            ▲
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectPage("main")}
-            title="Klik untuk kembali ke halaman Main"
-            className="py-0.5 text-center text-[clamp(9px,0.95vw,12px)] text-[#f59e0b] hover:underline"
-          >
-            Screen {screenNumber}
-          </button>
-          <button
-            type="button"
-            disabled={locked}
-            onClick={() => onChangeScreen(-1)}
-            aria-label="Screen Sebelumnya"
-            className="flex flex-1 items-center justify-center text-[10px] text-[#f59e0b] hover:bg-amber-500/15 disabled:opacity-60"
-          >
-            ▼
-          </button>
-        </div>
-      )}
+      {/* Bottom: Lock Console */}
+      <Ma2KeyButton
+        label={locked ? "LOCKED" : "LOCK"}
+        variant="red"
+        active={locked}
+        onPress={onToggleLock}
+        title={locked ? "Buka Kunci Konsol" : "Kunci Permukaan Konsol"}
+        className="h-[13%] min-h-[44px] w-full"
+      >
+        <span className="text-[clamp(9px,0.9vw,12px)] font-semibold">
+          {locked ? "LOCKED" : "LOCK"}
+        </span>
+        {locked ? (
+          <Lock className="mt-0.5 size-3.5" />
+        ) : (
+          <LockOpen className="mt-0.5 size-3.5" />
+        )}
+      </Ma2KeyButton>
     </aside>
   );
 }

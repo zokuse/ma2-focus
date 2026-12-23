@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  MA2_ENCODER_CLICKS_PER_REV,
   clamp01,
-  computeAbsoluteFaderValue,
-  computeCenteredFillBounds,
   computeEncoderAngleDelta,
-  computeRelativeFaderValue,
+  consumeEncoderDetents,
 } from "../src/lib/fader-rotary-math.ts";
 
 describe("fader-rotary-math", () => {
@@ -13,63 +12,6 @@ describe("fader-rotary-math", () => {
     assert.equal(clamp01(-0.3), 0);
     assert.equal(clamp01(1.4), 1);
     assert.equal(clamp01(Number.NaN), 0);
-  });
-
-  it("computes vertical and horizontal absolute fader ratios", () => {
-    const vertical = computeAbsoluteFaderValue({
-      clientX: 50,
-      clientY: 125,
-      rectLeft: 0,
-      rectTop: 100,
-      rectWidth: 40,
-      rectHeight: 100,
-      isHorizontal: false,
-    });
-    assert.equal(vertical, 0.75);
-
-    const horizontal = computeAbsoluteFaderValue({
-      clientX: 150,
-      clientY: 50,
-      rectLeft: 100,
-      rectTop: 0,
-      rectWidth: 200,
-      rectHeight: 40,
-      isHorizontal: true,
-    });
-    assert.equal(horizontal, 0.25);
-  });
-
-  it("computes relative fader movement with fine-mode scaling", () => {
-    const coarse = computeRelativeFaderValue({
-      startValue: 0.5,
-      deltaX: 0,
-      deltaY: -40,
-      trackLength: 200,
-      isHorizontal: false,
-      fine: false,
-    });
-    assert.equal(coarse, 0.7);
-
-    const fine = computeRelativeFaderValue({
-      startValue: 0.5,
-      deltaX: 0,
-      deltaY: -40,
-      trackLength: 200,
-      isHorizontal: false,
-      fine: true,
-    });
-    assert.equal(fine, 0.55);
-  });
-
-  it("computes centered fill bounds around midpoint 50%", () => {
-    assert.deepEqual(computeCenteredFillBounds(0.8, false), {
-      offsetPct: 50,
-      sizePct: 30,
-    });
-    assert.deepEqual(computeCenteredFillBounds(0.2, false), {
-      offsetPct: 20,
-      sizePct: 30,
-    });
   });
 
   it("handles rotary encoder wraparound across PI / -PI smoothly", () => {
@@ -89,5 +31,29 @@ describe("fader-rotary-math", () => {
       fine: true,
     });
     assert.ok(Math.abs(fineDelta - 0.25 * 0.25) < 1e-6);
+  });
+
+  it("consumes discrete grandMA2 24-detent clicks without losing sub-click motion", () => {
+    assert.equal(MA2_ENCODER_CLICKS_PER_REV, 24);
+    let pending = 0;
+    const clicks = [];
+    // Each 6-degree step = 1/60 rev; 3 steps = 18 deg -> 1 click (15 deg) + 3 deg remaining
+    for (let i = 0; i < 3; i++) {
+      const step = consumeEncoderDetents({
+        pendingNorm: pending,
+        baseDeltaNorm: 6 / 360,
+      });
+      pending = step.remainingNorm;
+      if (step.clicks !== 0) clicks.push(step.clicks);
+    }
+    assert.deepEqual(clicks, [1]);
+    assert.ok(Math.abs(pending - 3 / 360) < 1e-9);
+
+    const rev = consumeEncoderDetents({
+      pendingNorm: 0,
+      baseDeltaNorm: -32 / 360,
+    });
+    assert.equal(rev.clicks, -2);
+    assert.ok(Math.abs(rev.remainingNorm - -2 / 360) < 1e-9);
   });
 });

@@ -8,36 +8,83 @@ export function formatMa2RelativeAttributeCommand(
   attrName: string,
   deltaUnits: number,
 ): string | null {
-  const rounded = Math.round(deltaUnits * 10) / 10;
-  if (Math.abs(rounded) < 0.1) return null;
-  const absFormatted = Math.abs(rounded).toFixed(1).replace(/\.0$/, "");
+  const rounded = Math.round(deltaUnits * 100) / 100;
+  if (Math.abs(rounded) < 0.01) return null;
+  const absFormatted = Math.abs(rounded)
+    .toFixed(2)
+    .replace(/\.?0+$/, "");
   const sign = rounded > 0 ? "+" : "-";
   return `Attribute "${attrName}" At ${sign} ${absFormatted}`;
 }
 
-export function formatPanTiltRelativeCommand(
-  deltaPanDeg: number,
-  deltaTiltDeg: number,
-): string | null {
-  const parts: string[] = [];
-  const panCmd = formatMa2RelativeAttributeCommand("Pan", deltaPanDeg);
-  const tiltCmd = formatMa2RelativeAttributeCommand("Tilt", deltaTiltDeg);
-  if (panCmd) parts.push(panCmd);
-  if (tiltCmd) parts.push(tiltCmd);
-  return parts.length > 0 ? parts.join("; ") : null;
-}
-
-export function formatMa2EncoderResolutionCommand(
-  precision: "normal" | "fine" | "ultra",
-): string {
-  return `Assign Attribute * /encoderresolution=${precision}`;
-}
-
-export function getAttributeFullTurnUnits(attrName: string): number {
+export function clampEncoderValue(
+  attrName: string,
+  value: number,
+  minOverride?: number,
+  maxOverride?: number,
+): number {
   const lower = attrName.toLowerCase();
-  if (lower.includes("pan")) return 180;
-  if (lower.includes("tilt")) return 120;
-  return 100;
+  const isPan = lower.includes("pan");
+  const isTilt = lower.includes("tilt");
+  const minVal =
+    typeof minOverride === "number" && Number.isFinite(minOverride)
+      ? minOverride
+      : isPan
+        ? -270
+        : isTilt
+          ? -135
+          : 0;
+  const maxVal =
+    typeof maxOverride === "number" && Number.isFinite(maxOverride)
+      ? maxOverride
+      : isPan
+        ? 270
+        : isTilt
+          ? 135
+          : 100;
+  return Math.max(minVal, Math.min(maxVal, value));
+}
+
+/**
+ * Format encoder wheel readout as a plain 1-decimal number (no °, %, or Δ):
+ * - Regular attributes: clamped 0.0..100.0 (e.g. "1.0", "87.5", "100.0")
+ * - Pan / Tilt: signed, can exceed 100.0 (e.g. "-45.5", "0.0", "142.3")
+ */
+export function formatEncoderValue(
+  attrName: string,
+  value: number | undefined,
+  minOverride?: number,
+  maxOverride?: number,
+): string {
+  if (value === undefined || !Number.isFinite(value)) return "0.0";
+  const clamped = clampEncoderValue(attrName, value, minOverride, maxOverride);
+  const rounded = Math.round(clamped * 10) / 10;
+  const normalized = Math.abs(rounded) < 0.05 ? 0 : rounded;
+  return normalized.toFixed(1);
+}
+
+/**
+ * Increment per single grandMA2 encoder click (24 clicks/revolution):
+ * - Normal: 0.5% of natural range (Pan 540° -> 2.7°, Tilt 270° -> 1.35°, other -> 0.5%)
+ * - Fine:   0.05% (10x finer than Normal: Pan 0.27°, Tilt 0.14°, other 0.05%)
+ * - Ultra:  0.01 micro-step (matches 16-bit Pan/Tilt ~1 raw DMX step on a 540° beam)
+ */
+export function getMa2EncoderClickUnits(
+  attrName: string,
+  precision: "normal" | "fine" | "ultra",
+): number {
+  const lower = attrName.toLowerCase();
+  const isPan = lower.includes("pan");
+  const isTilt = lower.includes("tilt");
+  const naturalRange = isPan ? 540 : isTilt ? 270 : 100;
+
+  if (precision === "normal") {
+    return Math.round(naturalRange * 0.005 * 100) / 100;
+  }
+  if (precision === "fine") {
+    return Math.round(naturalRange * 0.0005 * 100) / 100;
+  }
+  return 0.01;
 }
 
 /**
@@ -91,6 +138,15 @@ export class DeltaAccumulator<TMeta> {
       }, wait);
       this.timers.set(key, timer);
     }
+  }
+
+  clearKey(key: string): void {
+    const timer = this.timers.get(key);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.timers.delete(key);
+    }
+    this.pending.delete(key);
   }
 
   clearAll(): void {
