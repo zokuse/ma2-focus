@@ -133,8 +133,17 @@ export function startArtNetListener({
     }
     const broadcast = (payload) => {
       for (const res of clients) {
-        if (res.writableEnded || res.destroyed) {
+        if (
+          res.writableEnded ||
+          res.destroyed ||
+          res.writableLength > 256 * 1024
+        ) {
           clients.delete(res);
+          try {
+            res.destroy();
+          } catch {
+            // ignore
+          }
           continue;
         }
         try {

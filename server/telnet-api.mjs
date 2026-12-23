@@ -903,8 +903,8 @@ export async function runShowfileSync() {
           const pRes = ensureAlive(
             await execTx(`Export Preset ${pool}.1 Thru ${pool}.120 "${pTmp}" /noconfirm`, 2500),
           );
-          if (pRes.ok) {
-            const pXml = await waitForAndConsumeXml(pFiles, 1500);
+          if (pRes.ok && !pRes.errorMessage && !/\b(empty|not exist|no cue)\b/i.test(pRes.replyLine || "")) {
+            const pXml = await waitForAndConsumeXml(pFiles, 800);
             if (pXml) {
               extraPresetXmlByTab[tab] = pXml;
             }

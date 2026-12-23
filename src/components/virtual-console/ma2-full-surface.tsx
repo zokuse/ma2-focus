@@ -146,6 +146,8 @@ export function Ma2FullSurface({
     fixtures: Record<string, FixtureLiveDmx>;
   }>({ active: false, fixtures: {} });
   const dmxUniversesRef = useRef<Map<number, Uint8Array>>(new Map());
+  const dmxActiveRef = useRef<boolean>(false);
+  const redecodeLiveDmxRef = useRef<() => void>(() => {});
   const lastManualPosEditMsRef = useRef(0);
   const showfileFixturesRef = useRef<RigFixture[]>([]);
   const activeFixtureKeyRef = useRef<string | null>(null);
@@ -155,6 +157,9 @@ export function Ma2FullSurface({
     const lay = showfile.layouts[0]?.fixtures ?? [];
     const extra = showfile.patchFixtures ?? [];
     showfileFixturesRef.current = extra.length > 0 ? [...lay, ...extra] : lay;
+    if (dmxActiveRef.current && dmxUniversesRef.current.size > 0) {
+      redecodeLiveDmxRef.current();
+    }
   }, [showfile.layouts, showfile.patchFixtures]);
   useEffect(() => {
     activeFixtureKeyRef.current = activeFixtureKey;
@@ -251,9 +256,73 @@ export function Ma2FullSurface({
       return bytes;
     };
 
+    const applyDecodedDmx = (isActive: boolean) => {
+      const uMap = dmxUniversesRef.current;
+      const decoded: Record<string, FixtureLiveDmx> = {};
+      if (isActive && uMap.size > 0) {
+        for (const fix of showfileFixturesRef.current) {
+          const val = decodeFixtureDmx(fix, uMap, -1);
+          if (val) {
+            decoded[getFixtureKey(fix)] = val;
+          }
+        }
+      }
+      setLiveDmx((prev) => {
+        if (prev.active !== isActive) {
+          return { active: isActive, fixtures: decoded };
+        }
+        const prevKeys = Object.keys(prev.fixtures);
+        const nextKeys = Object.keys(decoded);
+        if (prevKeys.length !== nextKeys.length) {
+          return { active: isActive, fixtures: decoded };
+        }
+        for (const k of nextKeys) {
+          const a = prev.fixtures[k];
+          const b = decoded[k];
+          if (
+            !a ||
+            a.dim !== b.dim ||
+            a.pan !== b.pan ||
+            a.tilt !== b.tilt ||
+            a.color !== b.color
+          ) {
+            return { active: isActive, fixtures: decoded };
+          }
+          const aAttrs = a.attrs;
+          const bAttrs = b.attrs;
+          if (aAttrs || bAttrs) {
+            const aKeys = aAttrs ? Object.keys(aAttrs) : [];
+            const bKeys = bAttrs ? Object.keys(bAttrs) : [];
+            if (aKeys.length !== bKeys.length) {
+              return { active: isActive, fixtures: decoded };
+            }
+            for (const ak of bKeys) {
+              if (!aAttrs || aAttrs[ak] !== bAttrs?.[ak]) {
+                return { active: isActive, fixtures: decoded };
+              }
+            }
+          }
+        }
+        return prev;
+      });
+
+      // Anti-jitter live Pan/Tilt sync (active Next/Prev fixture, or first selected fixture)
+      const focusedKey =
+        activeFixtureKeyRef.current ?? selectedFixtureKeysRef.current[0] ?? null;
+      if (isActive && focusedKey && decoded[focusedKey]) {
+        const focusedFix = showfileFixturesRef.current.find(
+          (f) => getFixtureKey(f) === focusedKey,
+        );
+        applyLivePanTiltToControls(focusedFix, decoded[focusedKey]);
+      }
+    };
+
+    redecodeLiveDmxRef.current = () => {
+      applyDecodedDmx(dmxActiveRef.current);
+    };
+
     const source = new EventSource("/api/dmx/stream");
     source.onmessage = (evt) => {
-      if (document.visibilityState === "hidden") return;
       try {
         const msg = JSON.parse(evt.data) as {
           active?: boolean;
@@ -269,71 +338,26 @@ export function Ma2FullSurface({
           }
         }
         const isActive = Boolean(msg.active);
-        const decoded: Record<string, FixtureLiveDmx> = {};
-        if (isActive && uMap.size > 0) {
-          for (const fix of showfileFixturesRef.current) {
-            const val = decodeFixtureDmx(fix, uMap, -1);
-            if (val) {
-              decoded[getFixtureKey(fix)] = val;
-            }
-          }
-        }
-        setLiveDmx((prev) => {
-          if (prev.active !== isActive) {
-            return { active: isActive, fixtures: decoded };
-          }
-          const prevKeys = Object.keys(prev.fixtures);
-          const nextKeys = Object.keys(decoded);
-          if (prevKeys.length !== nextKeys.length) {
-            return { active: isActive, fixtures: decoded };
-          }
-          for (const k of nextKeys) {
-            const a = prev.fixtures[k];
-            const b = decoded[k];
-            if (
-              !a ||
-              a.dim !== b.dim ||
-              a.pan !== b.pan ||
-              a.tilt !== b.tilt ||
-              a.color !== b.color
-            ) {
-              return { active: isActive, fixtures: decoded };
-            }
-            const aAttrs = a.attrs;
-            const bAttrs = b.attrs;
-            if (aAttrs || bAttrs) {
-              const aKeys = aAttrs ? Object.keys(aAttrs) : [];
-              const bKeys = bAttrs ? Object.keys(bAttrs) : [];
-              if (aKeys.length !== bKeys.length) {
-                return { active: isActive, fixtures: decoded };
-              }
-              for (const ak of bKeys) {
-                if (!aAttrs || aAttrs[ak] !== bAttrs?.[ak]) {
-                  return { active: isActive, fixtures: decoded };
-                }
-              }
-            }
-          }
-          return prev;
-        });
-
-        // Anti-jitter live Pan/Tilt sync (active Next/Prev fixture, or first selected fixture)
-        const focusedKey =
-          activeFixtureKeyRef.current ?? selectedFixtureKeysRef.current[0] ?? null;
-        if (isActive && focusedKey && decoded[focusedKey]) {
-          const focusedFix = showfileFixturesRef.current.find(
-            (f) => getFixtureKey(f) === focusedKey,
-          );
-          applyLivePanTiltToControls(focusedFix, decoded[focusedKey]);
-        }
+        dmxActiveRef.current = isActive;
+        // Keep uMap fresh while screen is off/hidden; skip React re-renders until visible.
+        if (document.visibilityState === "hidden") return;
+        applyDecodedDmx(isActive);
       } catch {
         // ignore malformed SSE chunk
       }
     };
     source.onerror = () => {
+      dmxActiveRef.current = false;
       setLiveDmx((prev) => (prev.active ? { ...prev, active: false } : prev));
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        applyDecodedDmx(dmxActiveRef.current);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       source.close();
     };
   }, [applyLivePanTiltToControls]);
