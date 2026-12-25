@@ -317,9 +317,9 @@ namespace VirtualGrandMA2Tray
 
         public HubButton()
         {
-            CornerRadius = 8;
+            CornerRadius = 6;
             Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 8.75F, FontStyle.Bold);
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             TabStop = true;
             DoubleBuffered = true;
             SetStyle(
@@ -402,37 +402,39 @@ namespace VirtualGrandMA2Tray
             switch (_style)
             {
                 case HubButtonStyle.PrimaryYellow:
-                    bg = HubDraw.WithAlpha(HubColors.Accent, _pressed ? 70 : (_hover ? 52 : 28));
-                    border = HubDraw.WithAlpha(HubColors.Accent, _hover ? 165 : 95);
-                    fg = _hover ? HubColors.AccentHover : HubColors.Accent;
+                    bg = _pressed
+                        ? Color.FromArgb(217, 168, 22)
+                        : (_hover ? Color.FromArgb(253, 224, 71) : Color.FromArgb(250, 204, 21));
+                    border = _hover ? Color.FromArgb(254, 240, 138) : Color.FromArgb(250, 204, 21);
+                    fg = Color.FromArgb(14, 14, 16);
                     break;
                 case HubButtonStyle.PullGreen:
-                    bg = HubDraw.WithAlpha(HubColors.Success, _pressed ? 70 : (_hover ? 50 : 26));
-                    border = HubDraw.WithAlpha(HubColors.Success, _hover ? 160 : 90);
-                    fg = HubColors.Success;
+                    bg = _pressed ? Color.FromArgb(15, 48, 30) : (_hover ? Color.FromArgb(20, 62, 40) : Color.FromArgb(14, 38, 25));
+                    border = _hover ? Color.FromArgb(52, 211, 153) : Color.FromArgb(30, 96, 62);
+                    fg = Color.FromArgb(167, 243, 208);
                     break;
                 case HubButtonStyle.SendBlue:
-                    bg = HubDraw.WithAlpha(HubColors.Info, _pressed ? 70 : (_hover ? 50 : 26));
-                    border = HubDraw.WithAlpha(HubColors.Info, _hover ? 160 : 90);
-                    fg = HubColors.Info;
+                    bg = _pressed ? Color.FromArgb(18, 38, 72) : (_hover ? Color.FromArgb(24, 52, 96) : Color.FromArgb(16, 30, 56));
+                    border = _hover ? Color.FromArgb(96, 165, 250) : Color.FromArgb(40, 74, 132);
+                    fg = Color.FromArgb(191, 219, 254);
                     break;
                 case HubButtonStyle.DangerRed:
-                    bg = HubDraw.WithAlpha(HubColors.Danger, _pressed ? 72 : (_hover ? 52 : 26));
-                    border = HubDraw.WithAlpha(HubColors.Danger, _hover ? 165 : 95);
-                    fg = HubColors.Danger;
+                    bg = _pressed ? Color.FromArgb(68, 22, 22) : (_hover ? Color.FromArgb(88, 28, 28) : Color.FromArgb(52, 18, 18));
+                    border = _hover ? Color.FromArgb(248, 113, 113) : Color.FromArgb(120, 42, 42);
+                    fg = Color.FromArgb(254, 202, 202);
                     break;
                 default:
-                    bg = HubDraw.WithAlpha(Color.White, _pressed ? 30 : (_hover ? 20 : 8));
-                    border = _hover ? Color.FromArgb(105, 105, 105) : HubColors.Border;
-                    fg = _hover ? HubColors.TextBright : HubColors.TextMuted;
+                    bg = _pressed ? Color.FromArgb(26, 26, 29) : (_hover ? Color.FromArgb(46, 46, 51) : Color.FromArgb(34, 34, 38));
+                    border = _hover ? Color.FromArgb(84, 84, 92) : Color.FromArgb(58, 58, 64);
+                    fg = _hover ? Color.FromArgb(255, 255, 255) : Color.FromArgb(228, 228, 231);
                     break;
             }
 
             if (!Enabled)
             {
-                bg = HubDraw.WithAlpha(Color.White, 6);
-                border = Color.FromArgb(44, 44, 44);
-                fg = Color.FromArgb(95, 95, 95);
+                bg = Color.FromArgb(22, 22, 24);
+                border = Color.FromArgb(40, 40, 44);
+                fg = Color.FromArgb(92, 92, 98);
             }
 
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
