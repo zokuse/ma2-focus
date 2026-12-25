@@ -95,6 +95,9 @@ try {
     .slice(0, 12);
   const buildIdFile = path.join(stagingDir, "build-id.txt");
   fs.writeFileSync(buildIdFile, zipHash, "utf8");
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
+  const versionFile = path.join(stagingDir, "version.txt");
+  fs.writeFileSync(versionFile, `v${pkg.version || "1.0.0"}`, "utf8");
 
   console.log("5/5 Compiling single standalone MA2-Focus-Server.exe...");
   const csc = findCscCompiler();
@@ -108,6 +111,7 @@ try {
     `/out:${exeOut}`,
     `/resource:${payloadZip},Vma2Payload.zip`,
     `/resource:${buildIdFile},Vma2BuildId.txt`,
+    `/resource:${versionFile},Vma2Version.txt`,
   ];
   if (fs.existsSync(iconFile)) {
     cscArgs.push(`/win32icon:${iconFile}`);
