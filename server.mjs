@@ -173,8 +173,8 @@ server.listen(port, host, () => {
     });
   }
 
-  if (host === "0.0.0.0") {
-    const lanUrls = getLanUrls(port);
+  if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") {
+    const lanUrls = host === "0.0.0.0" ? getLanUrls(port) : [`http://${host}:${port}`];
     if (lanUrls.length > 0) {
       console.log(`Network access: ${lanUrls.join(" | ")}`);
     }

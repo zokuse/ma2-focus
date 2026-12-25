@@ -783,7 +783,7 @@ namespace VirtualGrandMA2Tray
 
     public class TrayControlForm : Form
     {
-        private const int ServerPort = 3000;
+        private const int DefaultServerPort = 3000;
         private const int MaxLogLines = 350;
         private const int WM_NCLBUTTONDOWN = 0xA1;
         private const int HTCAPTION = 0x2;
@@ -820,6 +820,13 @@ namespace VirtualGrandMA2Tray
         private bool _startedOnce;
         private bool _shownTrayBalloon;
         private bool _lanMode = true;
+        private bool _bindAdapterOnly;
+        private int _serverPort = DefaultServerPort;
+        private string _ma2Host = "127.0.0.1";
+        private int _ma2Port = 30000;
+        private string _ma2User = "administrator";
+        private string _ma2Pass = "admin";
+        private string _configPath;
         private bool _serverRunning;
         private bool _telnetConnected;
         private string _telnetState = "disconnected";
@@ -827,6 +834,12 @@ namespace VirtualGrandMA2Tray
         private int _telnetPort = 30000;
         private string _telnetVersion = "";
         private string _telnetLastError = "";
+        private bool _showSyncing;
+        private string _showfileName = "";
+        private int _showFixtureCount;
+        private int _showPatchFixtureCount;
+        private int _showGroupCount;
+        private int _showPresetCount;
         private bool _artnetActive;
         private int _artnetUniverses;
         private int _artnetPollCount;
@@ -857,11 +870,13 @@ namespace VirtualGrandMA2Tray
         private ToolStripMenuItem _menuOpenBrowser;
         private ToolStripMenuItem _menuCopyUrl;
 
+        private HubStatusPill _portBadge;
         private HubStatusPill _serverPill;
         private Label _serverDetailLabel;
         private HubToggleSwitch _lanSwitch;
         private HubStatusPill _telnetPill;
         private Label _telnetDetailLabel;
+        private Label _showfileDetailLabel;
         private HubStatusPill _clientsPill;
         private Label _clientsDetailLabel;
         private HubStatusPill _artnetPill;
@@ -870,6 +885,9 @@ namespace VirtualGrandMA2Tray
         private TextBox _logBox;
         private HubButton _toggleBtn;
         private HubButton _restartBtn;
+        private HubButton _resyncBtn;
+        private HubButton _settingsBtn;
+        private HubButton _qrBtn;
         private HubButton _openBtn;
         private HubButton _copyBtn;
         private HubButton _clearBtn;
@@ -896,6 +914,12 @@ namespace VirtualGrandMA2Tray
             _nodeExe = Path.Combine(_runtimeDir, "node.exe");
             _serverScript = Path.Combine(_runtimeDir, "server.cjs");
             _distDir = Path.Combine(_runtimeDir, "dist");
+            _configPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "VirtualGrandMA2",
+                "config.json"
+            );
+            LoadConfig();
 
             LoadBrandAssets();
             _iconGreen = CreateStatusIcon(HubColors.Success);
@@ -1206,9 +1230,9 @@ namespace VirtualGrandMA2Tray
             ForeColor = HubColors.Text;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(640, 560);
-            MinimumSize = new Size(640, 560);
-            MaximumSize = new Size(640, 560);
+            ClientSize = new Size(640, 580);
+            MinimumSize = new Size(640, 580);
+            MaximumSize = new Size(640, 580);
             StartPosition = FormStartPosition.CenterScreen;
             DoubleBuffered = true;
 
@@ -1337,13 +1361,13 @@ namespace VirtualGrandMA2Tray
             tagline.AutoSize = true;
             Controls.Add(tagline);
 
-            HubStatusPill portBadge = new HubStatusPill();
-            portBadge.Text = "PORT " + ServerPort;
-            portBadge.ShowDot = false;
-            portBadge.AccentColor = HubColors.TextMuted;
-            portBadge.Location = new Point(536, 58);
-            portBadge.Size = new Size(84, 24);
-            Controls.Add(portBadge);
+            _portBadge = new HubStatusPill();
+            _portBadge.Text = "PORT " + _serverPort;
+            _portBadge.ShowDot = false;
+            _portBadge.AccentColor = HubColors.TextMuted;
+            _portBadge.Location = new Point(528, 58);
+            _portBadge.Size = new Size(92, 24);
+            Controls.Add(_portBadge);
 
             // ── Section: STATUS ──────────────────────────────────────────────
             HubSectionHeader connHeader = new HubSectionHeader();
@@ -1355,7 +1379,7 @@ namespace VirtualGrandMA2Tray
             // Card 1: Web Server (HTTP host side)
             RoundedCardPanel serverCard = new RoundedCardPanel();
             serverCard.Location = new Point(20, 130);
-            serverCard.Size = new Size(292, 72);
+            serverCard.Size = new Size(292, 90);
             Controls.Add(serverCard);
 
             Label serverCardTitle = new Label();
@@ -1377,29 +1401,30 @@ namespace VirtualGrandMA2Tray
             _serverDetailLabel.Text = "LAN · 0.0.0.0:3000";
             _serverDetailLabel.Font = new Font("Consolas", 8F, FontStyle.Regular);
             _serverDetailLabel.ForeColor = HubColors.TextMuted;
-            _serverDetailLabel.Location = new Point(14, 44);
+            _serverDetailLabel.Location = new Point(14, 48);
             _serverDetailLabel.Size = new Size(158, 18);
             _serverDetailLabel.AutoEllipsis = true;
             serverCard.Controls.Add(_serverDetailLabel);
 
             _lanSwitch = new HubToggleSwitch();
             _lanSwitch.Text = "Network";
-            _lanSwitch.Checked = true;
-            _lanSwitch.Location = new Point(176, 39);
+            _lanSwitch.Checked = _lanMode;
+            _lanSwitch.Location = new Point(176, 44);
             _lanSwitch.Size = new Size(102, 26);
             _lanSwitch.CheckedChanged += delegate
             {
                 _lanMode = _lanSwitch.Checked;
+                SaveConfig();
                 RefreshPrimaryUrl();
                 UpdateServerDetailText();
-                AppendLog("[CONFIG] Bind mode set to " + (_lanMode ? "Network (0.0.0.0)" : "Local (127.0.0.1)") + ". Click Restart to apply.");
+                AppendLog("[CONFIG] Bind mode set to " + (_lanMode ? ("Network (" + GetEffectiveBindHost() + ")") : "Local (127.0.0.1)") + ". Click Restart to apply.");
             };
             serverCard.Controls.Add(_lanSwitch);
 
-            // Card 2: grandMA2 Telnet (console link)
+            // Card 2: grandMA2 Telnet (console link + active showfile summary)
             RoundedCardPanel telnetCard = new RoundedCardPanel();
             telnetCard.Location = new Point(328, 130);
-            telnetCard.Size = new Size(292, 72);
+            telnetCard.Size = new Size(292, 90);
             Controls.Add(telnetCard);
 
             Label telnetCardTitle = new Label();
@@ -1421,14 +1446,23 @@ namespace VirtualGrandMA2Tray
             _telnetDetailLabel.Text = "Server stopped";
             _telnetDetailLabel.Font = new Font("Consolas", 8F, FontStyle.Regular);
             _telnetDetailLabel.ForeColor = HubColors.TextMuted;
-            _telnetDetailLabel.Location = new Point(14, 44);
+            _telnetDetailLabel.Location = new Point(14, 42);
             _telnetDetailLabel.Size = new Size(264, 18);
             _telnetDetailLabel.AutoEllipsis = true;
             telnetCard.Controls.Add(_telnetDetailLabel);
 
+            _showfileDetailLabel = new Label();
+            _showfileDetailLabel.Text = "Showfile: —";
+            _showfileDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _showfileDetailLabel.ForeColor = HubColors.TextDim;
+            _showfileDetailLabel.Location = new Point(14, 62);
+            _showfileDetailLabel.Size = new Size(264, 18);
+            _showfileDetailLabel.AutoEllipsis = true;
+            telnetCard.Controls.Add(_showfileDetailLabel);
+
             // Card 3: Active Clients (phones / tablets / APK sessions)
             RoundedCardPanel clientsCard = new RoundedCardPanel();
-            clientsCard.Location = new Point(20, 212);
+            clientsCard.Location = new Point(20, 230);
             clientsCard.Size = new Size(292, 66);
             Controls.Add(clientsCard);
 
@@ -1458,7 +1492,7 @@ namespace VirtualGrandMA2Tray
 
             // Card 4: Art-Net DMX Listener
             RoundedCardPanel artnetCard = new RoundedCardPanel();
-            artnetCard.Location = new Point(328, 212);
+            artnetCard.Location = new Point(328, 230);
             artnetCard.Size = new Size(292, 66);
             Controls.Add(artnetCard);
 
@@ -1489,12 +1523,12 @@ namespace VirtualGrandMA2Tray
             // ── Section: ACCESS & CONTROLS ───────────────────────────────────
             HubSectionHeader accessHeader = new HubSectionHeader();
             accessHeader.Text = "ACCESS & CONTROLS";
-            accessHeader.Location = new Point(20, 292);
+            accessHeader.Location = new Point(20, 310);
             accessHeader.Size = new Size(600, 18);
             Controls.Add(accessHeader);
 
             RoundedCardPanel accessCard = new RoundedCardPanel();
-            accessCard.Location = new Point(20, 314);
+            accessCard.Location = new Point(20, 332);
             accessCard.Size = new Size(600, 58);
             Controls.Add(accessCard);
 
@@ -1503,7 +1537,7 @@ namespace VirtualGrandMA2Tray
             urlWell.FillColor = HubColors.InputBg;
             urlWell.BorderColor = Color.FromArgb(46, 46, 46);
             urlWell.Location = new Point(12, 11);
-            urlWell.Size = new Size(370, 36);
+            urlWell.Size = new Size(322, 36);
             accessCard.Controls.Add(urlWell);
 
             Label urlTag = new Label();
@@ -1518,10 +1552,10 @@ namespace VirtualGrandMA2Tray
 
             _urlValueLabel = new Label();
             _urlValueLabel.Text = _primaryLanUrl;
-            _urlValueLabel.Font = new Font("Consolas", 10.25F, FontStyle.Bold);
+            _urlValueLabel.Font = new Font("Consolas", 10F, FontStyle.Bold);
             _urlValueLabel.ForeColor = HubColors.AccentSoftText;
-            _urlValueLabel.Location = new Point(68, 9);
-            _urlValueLabel.Size = new Size(262, 20);
+            _urlValueLabel.Location = new Point(66, 9);
+            _urlValueLabel.Size = new Size(220, 20);
             _urlValueLabel.Cursor = Cursors.Hand;
             _urlValueLabel.AutoEllipsis = true;
             _urlValueLabel.Click += delegate { CopyPrimaryUrl(); };
@@ -1532,32 +1566,40 @@ namespace VirtualGrandMA2Tray
             adapterDropBtn.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
             adapterDropBtn.ForeColor = HubColors.TextMuted;
             adapterDropBtn.TextAlign = ContentAlignment.MiddleCenter;
-            adapterDropBtn.Location = new Point(334, 4);
+            adapterDropBtn.Location = new Point(288, 4);
             adapterDropBtn.Size = new Size(28, 28);
             adapterDropBtn.Cursor = Cursors.Hand;
             adapterDropBtn.Click += delegate { ShowAdapterPickerMenu(urlWell); };
             urlWell.Controls.Add(adapterDropBtn);
 
+            _qrBtn = new HubButton();
+            _qrBtn.Text = "QR";
+            _qrBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _qrBtn.Location = new Point(342, 11);
+            _qrBtn.Size = new Size(46, 36);
+            _qrBtn.Click += delegate { ShowQrDialog(); };
+            accessCard.Controls.Add(_qrBtn);
+
             _copyBtn = new HubButton();
             _copyBtn.Text = "Copy URL";
             _copyBtn.ButtonStyle = HubButtonStyle.SendBlue;
-            _copyBtn.Location = new Point(392, 11);
-            _copyBtn.Size = new Size(94, 36);
+            _copyBtn.Location = new Point(396, 11);
+            _copyBtn.Size = new Size(88, 36);
             _copyBtn.Click += delegate { CopyPrimaryUrl(); };
             accessCard.Controls.Add(_copyBtn);
 
             _openBtn = new HubButton();
             _openBtn.Text = "Open Console";
             _openBtn.ButtonStyle = HubButtonStyle.PullGreen;
-            _openBtn.Location = new Point(494, 11);
-            _openBtn.Size = new Size(94, 36);
+            _openBtn.Location = new Point(492, 11);
+            _openBtn.Size = new Size(96, 36);
             _openBtn.Click += delegate { OpenBrowser(); };
             accessCard.Controls.Add(_openBtn);
 
             // ── Section: LIVE LOG ────────────────────────────────────────────
             HubSectionHeader logHeader = new HubSectionHeader();
             logHeader.Text = "LIVE LOG";
-            logHeader.Location = new Point(20, 386);
+            logHeader.Location = new Point(20, 404);
             logHeader.Size = new Size(528, 18);
             Controls.Add(logHeader);
 
@@ -1566,7 +1608,7 @@ namespace VirtualGrandMA2Tray
             _clearBtn.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
             _clearBtn.CornerRadius = 6;
             _clearBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _clearBtn.Location = new Point(558, 383);
+            _clearBtn.Location = new Point(558, 401);
             _clearBtn.Size = new Size(62, 23);
             _clearBtn.Click += delegate
             {
@@ -1579,7 +1621,7 @@ namespace VirtualGrandMA2Tray
             logCard.CornerRadius = 10;
             logCard.FillColor = HubColors.InputBg;
             logCard.BorderColor = HubColors.Border;
-            logCard.Location = new Point(20, 410);
+            logCard.Location = new Point(20, 428);
             logCard.Size = new Size(600, 96);
             Controls.Add(logCard);
 
@@ -1600,8 +1642,8 @@ namespace VirtualGrandMA2Tray
             _toggleBtn = new HubButton();
             _toggleBtn.Text = "Start Server";
             _toggleBtn.ButtonStyle = HubButtonStyle.PullGreen;
-            _toggleBtn.Location = new Point(20, 516);
-            _toggleBtn.Size = new Size(112, 32);
+            _toggleBtn.Location = new Point(20, 535);
+            _toggleBtn.Size = new Size(104, 32);
             _toggleBtn.Click += delegate
             {
                 if (_serverRunning) StopServer();
@@ -1612,16 +1654,32 @@ namespace VirtualGrandMA2Tray
             _restartBtn = new HubButton();
             _restartBtn.Text = "Restart";
             _restartBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
-            _restartBtn.Location = new Point(140, 516);
-            _restartBtn.Size = new Size(88, 32);
+            _restartBtn.Location = new Point(132, 535);
+            _restartBtn.Size = new Size(76, 32);
             _restartBtn.Click += delegate { RestartServer(); };
             Controls.Add(_restartBtn);
+
+            _resyncBtn = new HubButton();
+            _resyncBtn.Text = "Re-sync";
+            _resyncBtn.ButtonStyle = HubButtonStyle.SendBlue;
+            _resyncBtn.Location = new Point(216, 535);
+            _resyncBtn.Size = new Size(78, 32);
+            _resyncBtn.Click += delegate { TriggerForceSync(); };
+            Controls.Add(_resyncBtn);
+
+            _settingsBtn = new HubButton();
+            _settingsBtn.Text = "Settings";
+            _settingsBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _settingsBtn.Location = new Point(302, 535);
+            _settingsBtn.Size = new Size(78, 32);
+            _settingsBtn.Click += delegate { ShowSettingsDialog(); };
+            Controls.Add(_settingsBtn);
 
             _hideBtn = new HubButton();
             _hideBtn.Text = "Hide to Tray";
             _hideBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _hideBtn.Location = new Point(236, 516);
-            _hideBtn.Size = new Size(106, 32);
+            _hideBtn.Location = new Point(388, 535);
+            _hideBtn.Size = new Size(98, 32);
             _hideBtn.Click += delegate { HideToTray(); };
             Controls.Add(_hideBtn);
 
@@ -1629,17 +1687,47 @@ namespace VirtualGrandMA2Tray
             footerCopy.Text = "© 2026 zokuse";
             footerCopy.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
             footerCopy.ForeColor = HubColors.FooterDim;
-            footerCopy.Location = new Point(460, 524);
-            footerCopy.Size = new Size(160, 18);
+            footerCopy.Location = new Point(500, 543);
+            footerCopy.Size = new Size(120, 18);
             footerCopy.TextAlign = ContentAlignment.MiddleRight;
             Controls.Add(footerCopy);
         }
 
+        private string GetEffectiveBindHost()
+        {
+            if (!_lanMode) return "127.0.0.1";
+            if (_bindAdapterOnly && !string.IsNullOrEmpty(_selectedAdapterIp))
+            {
+                List<AdapterOption> adapters = GetActiveIpv4Adapters();
+                foreach (AdapterOption opt in adapters)
+                {
+                    if (opt.Ip == _selectedAdapterIp) return opt.Ip;
+                }
+            }
+            return "0.0.0.0";
+        }
+
+        private string GetControlBaseUrl()
+        {
+            string bindHost = GetEffectiveBindHost();
+            if (bindHost == "0.0.0.0" || bindHost == "127.0.0.1")
+            {
+                return string.Format("http://127.0.0.1:{0}", _serverPort);
+            }
+            return string.Format("http://{0}:{1}", bindHost, _serverPort);
+        }
+
         private void UpdateServerDetailText()
         {
+            if (_portBadge != null)
+            {
+                _portBadge.Text = "PORT " + _serverPort;
+            }
             if (_serverDetailLabel != null)
             {
-                _serverDetailLabel.Text = string.Format("{0} · {1}:{2}", _lanMode ? "LAN" : "Local", _lanMode ? "0.0.0.0" : "127.0.0.1", ServerPort);
+                string bindHost = GetEffectiveBindHost();
+                string modeTag = !_lanMode ? "Local" : (_bindAdapterOnly && bindHost != "0.0.0.0" ? "Locked" : "LAN");
+                _serverDetailLabel.Text = string.Format("{0} · {1}:{2}", modeTag, bindHost, _serverPort);
             }
         }
 
@@ -1905,7 +1993,7 @@ namespace VirtualGrandMA2Tray
         {
             if (!_lanMode)
             {
-                return string.Format("http://127.0.0.1:{0}", ServerPort);
+                return string.Format("http://127.0.0.1:{0}", _serverPort);
             }
 
             List<AdapterOption> adapters = GetActiveIpv4Adapters();
@@ -1915,15 +2003,15 @@ namespace VirtualGrandMA2Tray
                 {
                     if (opt.Ip == _selectedAdapterIp)
                     {
-                        return string.Format("http://{0}:{1}", opt.Ip, ServerPort);
+                        return string.Format("http://{0}:{1}", opt.Ip, _serverPort);
                     }
                 }
             }
             if (adapters.Count > 0)
             {
-                return string.Format("http://{0}:{1}", adapters[0].Ip, ServerPort);
+                return string.Format("http://{0}:{1}", adapters[0].Ip, _serverPort);
             }
-            return string.Format("http://127.0.0.1:{0}", ServerPort);
+            return string.Format("http://127.0.0.1:{0}", _serverPort);
         }
 
         private void ShowAdapterPickerMenu(Control anchor)
@@ -1942,7 +2030,7 @@ namespace VirtualGrandMA2Tray
             menu.ForeColor = HubColors.Text;
             menu.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
 
-            ToolStripMenuItem header = new ToolStripMenuItem("Select Display Adapter (Server listens on all 0.0.0.0)");
+            ToolStripMenuItem header = new ToolStripMenuItem("Select Network Adapter");
             header.Enabled = false;
             menu.Items.Add(header);
             menu.Items.Add(new ToolStripSeparator());
@@ -1959,20 +2047,46 @@ namespace VirtualGrandMA2Tray
                 foreach (AdapterOption opt in adapters)
                 {
                     string ip = opt.Ip;
-                    string url = string.Format("http://{0}:{1}", ip, ServerPort);
+                    string url = string.Format("http://{0}:{1}", ip, _serverPort);
                     string tag = opt.IsLightingNet ? " [MA-Net / Art-Net]" : "";
                     string prefix = (url == currentUrl) ? "● " : "   ";
                     ToolStripMenuItem item = new ToolStripMenuItem(
-                        prefix + ip + ":" + ServerPort + "  (" + opt.InterfaceName + ")" + tag
+                        prefix + ip + ":" + _serverPort + "  (" + opt.InterfaceName + ")" + tag
                     );
                     item.Click += delegate
                     {
                         _selectedAdapterIp = ip;
+                        SaveConfig();
                         RefreshPrimaryUrl();
-                        AppendLog("[NETWORK] Primary URL set to " + _primaryLanUrl + " (" + opt.InterfaceName + "). All adapters stay active on 0.0.0.0:" + ServerPort + ".");
+                        UpdateServerDetailText();
+                        AppendLog(
+                            "[NETWORK] Primary URL set to " + _primaryLanUrl + " (" + opt.InterfaceName + ")." +
+                            (_bindAdapterOnly ? " Click Restart to bind strictly to " + ip + "." : "")
+                        );
                     };
                     menu.Items.Add(item);
                 }
+
+                menu.Items.Add(new ToolStripSeparator());
+                ToolStripMenuItem lockOnly = new ToolStripMenuItem(
+                    (_bindAdapterOnly ? "☑ " : "☐ ") + "Bind ONLY to selected adapter (block other Wi-Fi)"
+                );
+                lockOnly.Click += delegate
+                {
+                    _bindAdapterOnly = !_bindAdapterOnly;
+                    if (_bindAdapterOnly && string.IsNullOrEmpty(_selectedAdapterIp))
+                    {
+                        _selectedAdapterIp = adapters[0].Ip;
+                    }
+                    SaveConfig();
+                    UpdateServerDetailText();
+                    AppendLog(
+                        _bindAdapterOnly
+                            ? ("[CONFIG] Locked bind to adapter " + _selectedAdapterIp + ". Click Restart to apply.")
+                            : "[CONFIG] Bind restored to all adapters (0.0.0.0). Click Restart to apply."
+                    );
+                };
+                menu.Items.Add(lockOnly);
             }
 
             menu.Closed += delegate
@@ -2006,7 +2120,7 @@ namespace VirtualGrandMA2Tray
 
                 try
                 {
-                    string bindHost = _lanMode ? "0.0.0.0" : "127.0.0.1";
+                    string bindHost = GetEffectiveBindHost();
                     ProcessStartInfo psi = new ProcessStartInfo();
                     psi.FileName = _nodeExe;
                     psi.Arguments = "\"" + _serverScript + "\"";
@@ -2019,10 +2133,14 @@ namespace VirtualGrandMA2Tray
                     psi.StandardOutputEncoding = Encoding.UTF8;
                     psi.StandardErrorEncoding = Encoding.UTF8;
                     psi.EnvironmentVariables["HOST"] = bindHost;
-                    psi.EnvironmentVariables["PORT"] = ServerPort.ToString();
+                    psi.EnvironmentVariables["PORT"] = _serverPort.ToString();
                     psi.EnvironmentVariables["VMA2_DIST_DIR"] = _distDir;
                     psi.EnvironmentVariables["VMA2_WATCH_STDIN"] = "1";
                     psi.EnvironmentVariables["VMA2_AUTO_CONNECT"] = "1";
+                    psi.EnvironmentVariables["VMA2_MA2_HOST"] = _ma2Host;
+                    psi.EnvironmentVariables["VMA2_MA2_PORT"] = _ma2Port.ToString();
+                    psi.EnvironmentVariables["VMA2_MA2_USER"] = _ma2User;
+                    psi.EnvironmentVariables["VMA2_MA2_PASS"] = _ma2Pass;
 
                     Process proc = new Process();
                     proc.StartInfo = psi;
@@ -2074,7 +2192,7 @@ namespace VirtualGrandMA2Tray
                     _serverProcess = proc;
                     _serverRunning = true;
                     RefreshPrimaryUrl();
-                    AppendLog(string.Format("[SERVER] Starting on {0}:{1}...", bindHost, ServerPort));
+                    AppendLog(string.Format("[SERVER] Starting on {0}:{1} (MA2 target {2}:{3})...", bindHost, _serverPort, _ma2Host, _ma2Port));
                     ThreadPool.QueueUserWorkItem(delegate
                     {
                         Thread.Sleep(1200);
@@ -2138,6 +2256,12 @@ namespace VirtualGrandMA2Tray
             _artnetPollCount = 0;
             _artnetDmxCount = 0;
             _clientCount = 0;
+            _showSyncing = false;
+            _showfileName = "";
+            _showFixtureCount = 0;
+            _showPatchFixtureCount = 0;
+            _showGroupCount = 0;
+            _showPresetCount = 0;
             _lastLoggedTelnetState = "";
             UpdateStatusUi();
         }
@@ -2152,13 +2276,12 @@ namespace VirtualGrandMA2Tray
         private void PollTelnetStatusAsync()
         {
             if (!_serverRunning || _isExiting) return;
+            string controlBase = GetControlBaseUrl();
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(
-                        string.Format("http://127.0.0.1:{0}/api/telnet", ServerPort)
-                    );
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(controlBase + "/api/telnet");
                     req.Method = "GET";
                     req.Timeout = 1500;
                     using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -2166,7 +2289,7 @@ namespace VirtualGrandMA2Tray
                     {
                         string json = sr.ReadToEnd();
                         string state = ExtractJsonString(json, "state") ?? "disconnected";
-                        string host = ExtractJsonString(json, "host") ?? "127.0.0.1";
+                        string host = ExtractJsonString(json, "host") ?? _ma2Host;
                         int port = ExtractJsonInt(json, "port");
                         string version = ExtractJsonString(json, "ma2Version") ?? "";
                         string lastError = ExtractJsonString(json, "lastError") ?? "";
@@ -2174,8 +2297,8 @@ namespace VirtualGrandMA2Tray
 
                         _telnetState = state;
                         _telnetConnected = string.Equals(state, "connected", StringComparison.OrdinalIgnoreCase);
-                        _telnetHost = string.IsNullOrEmpty(host) ? "127.0.0.1" : host;
-                        _telnetPort = port > 0 ? port : 30000;
+                        _telnetHost = string.IsNullOrEmpty(host) ? _ma2Host : host;
+                        _telnetPort = port > 0 ? port : _ma2Port;
                         _telnetVersion = version;
                         _telnetLastError = lastError;
 
@@ -2187,7 +2310,7 @@ namespace VirtualGrandMA2Tray
                             _lastLoggedTelnetState = stateKey;
                             if (hadPrevious)
                             {
-                                string hostText = string.IsNullOrEmpty(host) ? "127.0.0.1" : host;
+                                string hostText = string.IsNullOrEmpty(host) ? _ma2Host : host;
                                 AppendLog(
                                     _telnetConnected
                                         ? string.Format("[STATUS] grandMA2 connected ({0} {1})", hostText, prompt)
@@ -2226,9 +2349,7 @@ namespace VirtualGrandMA2Tray
                 }
                 try
                 {
-                    HttpWebRequest dmxReq = (HttpWebRequest)WebRequest.Create(
-                        string.Format("http://127.0.0.1:{0}/api/dmx/status", ServerPort)
-                    );
+                    HttpWebRequest dmxReq = (HttpWebRequest)WebRequest.Create(controlBase + "/api/dmx/status");
                     dmxReq.Method = "GET";
                     dmxReq.Timeout = 1000;
                     using (HttpWebResponse dmxResp = (HttpWebResponse)dmxReq.GetResponse())
@@ -2249,6 +2370,27 @@ namespace VirtualGrandMA2Tray
                     _artnetDmxCount = 0;
                     _artnetPollCount = 0;
                     _clientCount = 0;
+                }
+                try
+                {
+                    HttpWebRequest sfReq = (HttpWebRequest)WebRequest.Create(controlBase + "/api/showfile?meta=1");
+                    sfReq.Method = "GET";
+                    sfReq.Timeout = 1000;
+                    using (HttpWebResponse sfResp = (HttpWebResponse)sfReq.GetResponse())
+                    using (StreamReader sfSr = new StreamReader(sfResp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        string sfJson = sfSr.ReadToEnd();
+                        _showSyncing = ExtractJsonBool(sfJson, "syncing");
+                        _showfileName = ExtractJsonString(sfJson, "showfileName") ?? "";
+                        _showFixtureCount = ExtractJsonInt(sfJson, "fixtureCount");
+                        _showPatchFixtureCount = ExtractJsonInt(sfJson, "patchFixtureCount");
+                        _showGroupCount = ExtractJsonInt(sfJson, "groupCount");
+                        _showPresetCount = ExtractJsonInt(sfJson, "presetCount");
+                    }
+                }
+                catch
+                {
+                    // leave last known showfile metadata
                 }
                 SafeInvoke(delegate
                 {
@@ -2337,6 +2479,9 @@ namespace VirtualGrandMA2Tray
                 _telnetPill.AccentColor = HubColors.Danger;
                 _telnetDetailLabel.Text = "Server stopped";
                 _telnetDetailLabel.ForeColor = HubColors.TextDim;
+                _showfileDetailLabel.Text = "Showfile: —";
+                _showfileDetailLabel.ForeColor = HubColors.TextDim;
+                if (_resyncBtn != null) _resyncBtn.Enabled = false;
 
                 _clientsPill.Text = "OFFLINE";
                 _clientsPill.AccentColor = HubColors.Danger;
@@ -2393,16 +2538,36 @@ namespace VirtualGrandMA2Tray
                     _artnetDetailLabel.ForeColor = HubColors.TextMuted;
                 }
 
-                // Card 2: grandMA2 Telnet
+                // Card 2: grandMA2 Telnet + Active Showfile Summary
                 string hostPort = string.Format("{0}:{1}", _telnetHost, _telnetPort);
+                if (_resyncBtn != null) _resyncBtn.Enabled = _telnetConnected && !_showSyncing;
                 if (_telnetConnected)
                 {
-                    _telnetPill.Text = "CONNECTED";
-                    _telnetPill.AccentColor = HubColors.Success;
+                    _telnetPill.Text = _showSyncing ? "SYNCING" : "CONNECTED";
+                    _telnetPill.AccentColor = _showSyncing ? HubColors.Warning : HubColors.Success;
                     _telnetDetailLabel.Text = string.IsNullOrEmpty(_telnetVersion)
                         ? hostPort
                         : string.Format("{0} · v{1}", hostPort, _telnetVersion);
                     _telnetDetailLabel.ForeColor = HubColors.Success;
+                    if (_showSyncing)
+                    {
+                        _showfileDetailLabel.Text = "Syncing showfile from MA2...";
+                        _showfileDetailLabel.ForeColor = HubColors.Warning;
+                    }
+                    else if (!string.IsNullOrEmpty(_showfileName) || _showFixtureCount > 0)
+                    {
+                        string fixPart = _showPatchFixtureCount > 0
+                            ? string.Format("{0}+{1}F", _showFixtureCount, _showPatchFixtureCount)
+                            : string.Format("{0}F", _showFixtureCount);
+                        string showLabel = string.IsNullOrEmpty(_showfileName) ? "Synced" : _showfileName;
+                        _showfileDetailLabel.Text = string.Format("{0} · {1} {2}G {3}P", showLabel, fixPart, _showGroupCount, _showPresetCount);
+                        _showfileDetailLabel.ForeColor = HubColors.TextMuted;
+                    }
+                    else
+                    {
+                        _showfileDetailLabel.Text = "Showfile: waiting for sync...";
+                        _showfileDetailLabel.ForeColor = HubColors.TextDim;
+                    }
                     SetTrayStatus(_iconGreen, string.Format("MA2 Focus — MA2 OK · {0} {1}", _clientCount, _clientCount == 1 ? "client" : "clients"));
                 }
                 else if (_telnetState == "reconnecting" || _telnetState == "connecting")
@@ -2411,6 +2576,8 @@ namespace VirtualGrandMA2Tray
                     _telnetPill.AccentColor = HubColors.Warning;
                     _telnetDetailLabel.Text = "Connecting " + hostPort + "...";
                     _telnetDetailLabel.ForeColor = HubColors.Warning;
+                    _showfileDetailLabel.Text = "Showfile: —";
+                    _showfileDetailLabel.ForeColor = HubColors.TextDim;
                     SetTrayStatus(_iconAmber, "MA2 Focus — Server ON · MA2 connecting");
                 }
                 else
@@ -2421,6 +2588,8 @@ namespace VirtualGrandMA2Tray
                         ? _telnetLastError
                         : ("Retrying " + hostPort + "...");
                     _telnetDetailLabel.ForeColor = HubColors.TextMuted;
+                    _showfileDetailLabel.Text = "Showfile: —";
+                    _showfileDetailLabel.ForeColor = HubColors.TextDim;
                     SetTrayStatus(_iconAmber, "MA2 Focus — Server ON · MA2 retrying");
                 }
             }
@@ -2471,11 +2640,301 @@ namespace VirtualGrandMA2Tray
         {
             try
             {
-                Process.Start(string.Format("http://127.0.0.1:{0}", ServerPort));
+                Process.Start(GetControlBaseUrl());
             }
             catch (Exception ex)
             {
                 AppendLog("[ERROR] Failed to open browser: " + ex.Message);
+            }
+        }
+
+        private void TriggerForceSync()
+        {
+            if (!_serverRunning || !_telnetConnected || _showSyncing)
+            {
+                AppendLog("[INFO] Connect to grandMA2 first before re-syncing.");
+                return;
+            }
+            _showSyncing = true;
+            UpdateStatusUi();
+            string url = GetControlBaseUrl() + "/api/telnet";
+            AppendLog("[SYNC] Manual re-sync triggered from server window...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                    req.Method = "POST";
+                    req.ContentType = "application/json";
+                    req.Timeout = 45000;
+                    byte[] body = Encoding.UTF8.GetBytes("{\"action\":\"sync\"}");
+                    req.ContentLength = body.Length;
+                    using (Stream st = req.GetRequestStream())
+                    {
+                        st.Write(body, 0, body.Length);
+                    }
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        sr.ReadToEnd();
+                    }
+                    AppendLog("[SYNC] Re-sync complete.");
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("[ERROR] Re-sync failed: " + ex.Message);
+                }
+                finally
+                {
+                    _showSyncing = false;
+                    PollTelnetStatusAsync();
+                }
+            });
+        }
+
+        private static string EscapeJson(string s)
+        {
+            if (s == null) return "";
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "");
+        }
+
+        private void LoadConfig()
+        {
+            try
+            {
+                if (!File.Exists(_configPath)) return;
+                string json = File.ReadAllText(_configPath, Encoding.UTF8);
+                int sp = ExtractJsonInt(json, "serverPort");
+                if (sp >= 1 && sp <= 65535) _serverPort = sp;
+                if (json.Contains("\"lanMode\"")) _lanMode = ExtractJsonBool(json, "lanMode");
+                if (json.Contains("\"bindAdapterOnly\"")) _bindAdapterOnly = ExtractJsonBool(json, "bindAdapterOnly");
+                string sel = ExtractJsonString(json, "selectedAdapterIp");
+                if (!string.IsNullOrEmpty(sel)) _selectedAdapterIp = sel;
+                string mh = ExtractJsonString(json, "ma2Host");
+                if (!string.IsNullOrEmpty(mh)) _ma2Host = mh;
+                int mp = ExtractJsonInt(json, "ma2Port");
+                if (mp >= 1 && mp <= 65535) _ma2Port = mp;
+                string mu = ExtractJsonString(json, "ma2User");
+                if (!string.IsNullOrEmpty(mu)) _ma2User = mu;
+                string mw = ExtractJsonString(json, "ma2Pass");
+                if (mw != null) _ma2Pass = mw;
+            }
+            catch
+            {
+                // fall back safely to defaults on unreadable config
+            }
+        }
+
+        private void SaveConfig()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(_configPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                string json = "{\r\n" +
+                    "  \"serverPort\": " + _serverPort + ",\r\n" +
+                    "  \"lanMode\": " + (_lanMode ? "true" : "false") + ",\r\n" +
+                    "  \"bindAdapterOnly\": " + (_bindAdapterOnly ? "true" : "false") + ",\r\n" +
+                    "  \"selectedAdapterIp\": \"" + EscapeJson(_selectedAdapterIp ?? "") + "\",\r\n" +
+                    "  \"ma2Host\": \"" + EscapeJson(_ma2Host) + "\",\r\n" +
+                    "  \"ma2Port\": " + _ma2Port + ",\r\n" +
+                    "  \"ma2User\": \"" + EscapeJson(_ma2User) + "\",\r\n" +
+                    "  \"ma2Pass\": \"" + EscapeJson(_ma2Pass) + "\"\r\n" +
+                    "}\r\n";
+                File.WriteAllText(_configPath, json, Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                AppendLog("[WARN] Failed to save config.json: " + ex.Message);
+            }
+        }
+
+        private void ShowSettingsDialog()
+        {
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "MA2 Focus Server Settings";
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.BackColor = HubColors.Bg;
+                dlg.ForeColor = HubColors.Text;
+                dlg.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+                dlg.ClientSize = new Size(370, 316);
+                dlg.Icon = _baseIcon != null ? _baseIcon : _iconAmber;
+
+                Func<string, int, string, bool, TextBox> addRow = delegate(string label, int y, string val, bool secret)
+                {
+                    Label lbl = new Label();
+                    lbl.Text = label;
+                    lbl.ForeColor = HubColors.TextMuted;
+                    lbl.Location = new Point(18, y + 4);
+                    lbl.Size = new Size(132, 20);
+                    dlg.Controls.Add(lbl);
+
+                    TextBox tb = new TextBox();
+                    tb.Text = val;
+                    tb.BackColor = HubColors.InputBg;
+                    tb.ForeColor = HubColors.TextBright;
+                    tb.BorderStyle = BorderStyle.FixedSingle;
+                    tb.Font = new Font("Consolas", 9.5F, FontStyle.Regular);
+                    tb.Location = new Point(156, y);
+                    tb.Size = new Size(194, 24);
+                    if (secret) tb.UseSystemPasswordChar = true;
+                    dlg.Controls.Add(tb);
+                    return tb;
+                };
+
+                TextBox tbPort = addRow("Web Server Port", 18, _serverPort.ToString(), false);
+                TextBox tbMa2Host = addRow("grandMA2 Host / IP", 54, _ma2Host, false);
+                TextBox tbMa2Port = addRow("grandMA2 Telnet Port", 90, _ma2Port.ToString(), false);
+                TextBox tbMa2User = addRow("Telnet Username", 126, _ma2User, false);
+                TextBox tbMa2Pass = addRow("Telnet Password", 162, _ma2Pass, true);
+
+                CheckBox chkLockAdapter = new CheckBox();
+                chkLockAdapter.Text = string.IsNullOrEmpty(_selectedAdapterIp)
+                    ? "Bind ONLY to selected adapter"
+                    : ("Bind ONLY to " + _selectedAdapterIp);
+                chkLockAdapter.Checked = _bindAdapterOnly;
+                chkLockAdapter.ForeColor = HubColors.Text;
+                chkLockAdapter.Location = new Point(18, 200);
+                chkLockAdapter.Size = new Size(332, 24);
+                dlg.Controls.Add(chkLockAdapter);
+
+                Label note = new Label();
+                note.Text = "Saved to %LocalAppData%\\VirtualGrandMA2\\config.json";
+                note.Font = new Font("Segoe UI", 7.5F, FontStyle.Regular);
+                note.ForeColor = HubColors.TextDim;
+                note.Location = new Point(18, 232);
+                note.Size = new Size(332, 18);
+                dlg.Controls.Add(note);
+
+                HubButton btnCancel = new HubButton();
+                btnCancel.Text = "Cancel";
+                btnCancel.ButtonStyle = HubButtonStyle.GhostOutline;
+                btnCancel.Location = new Point(144, 266);
+                btnCancel.Size = new Size(88, 32);
+                btnCancel.Click += delegate { dlg.Close(); };
+                dlg.Controls.Add(btnCancel);
+
+                HubButton btnSave = new HubButton();
+                btnSave.Text = "Save & Restart";
+                btnSave.ButtonStyle = HubButtonStyle.PrimaryYellow;
+                btnSave.Location = new Point(240, 266);
+                btnSave.Size = new Size(112, 32);
+                btnSave.Click += delegate
+                {
+                    int newPort;
+                    int newMa2Port;
+                    string newHost = tbMa2Host.Text.Trim();
+                    string newUser = tbMa2User.Text.Trim();
+                    if (!int.TryParse(tbPort.Text.Trim(), out newPort) || newPort < 1 || newPort > 65535)
+                    {
+                        MessageBox.Show(dlg, "Web Server Port must be between 1 and 65535.", "Invalid Port", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    if (!int.TryParse(tbMa2Port.Text.Trim(), out newMa2Port) || newMa2Port < 1 || newMa2Port > 65535)
+                    {
+                        MessageBox.Show(dlg, "grandMA2 Telnet Port must be between 1 and 65535.", "Invalid Port", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    if (string.IsNullOrEmpty(newHost)) newHost = "127.0.0.1";
+                    if (string.IsNullOrEmpty(newUser)) newUser = "administrator";
+
+                    _serverPort = newPort;
+                    _ma2Host = newHost;
+                    _ma2Port = newMa2Port;
+                    _ma2User = newUser;
+                    _ma2Pass = tbMa2Pass.Text;
+                    _bindAdapterOnly = chkLockAdapter.Checked;
+                    if (_bindAdapterOnly && string.IsNullOrEmpty(_selectedAdapterIp))
+                    {
+                        List<AdapterOption> adapters = GetActiveIpv4Adapters();
+                        if (adapters.Count > 0) _selectedAdapterIp = adapters[0].Ip;
+                    }
+                    SaveConfig();
+                    RefreshPrimaryUrl();
+                    UpdateServerDetailText();
+                    AppendLog(string.Format("[CONFIG] Saved: port={0}, MA2={1}:{2}, bindOnly={3}", _serverPort, _ma2Host, _ma2Port, _bindAdapterOnly));
+                    dlg.Close();
+                    RestartServer();
+                };
+                dlg.Controls.Add(btnSave);
+                dlg.KeyPreview = true;
+                dlg.KeyDown += delegate(object s, KeyEventArgs e)
+                {
+                    if (e.KeyCode == Keys.Escape) dlg.Close();
+                };
+                dlg.ShowDialog(this);
+            }
+        }
+
+        private void ShowQrDialog()
+        {
+            RefreshPrimaryUrl();
+            Bitmap qrBmp = null;
+            try
+            {
+                qrBmp = QrEncoder.RenderBitmap(_primaryLanUrl, 7, 4);
+            }
+            catch (Exception ex)
+            {
+                AppendLog("[ERROR] QR generation failed: " + ex.Message);
+                return;
+            }
+
+            using (qrBmp)
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "Scan to Connect — MA2 Focus";
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.BackColor = HubColors.Bg;
+                dlg.ForeColor = HubColors.Text;
+                dlg.Icon = _baseIcon != null ? _baseIcon : _iconAmber;
+                int boxSize = Math.Max(220, Math.Min(300, qrBmp.Width));
+                dlg.ClientSize = new Size(boxSize + 48, boxSize + 92);
+
+                PictureBox pb = new PictureBox();
+                pb.Image = qrBmp;
+                pb.SizeMode = PictureBoxSizeMode.Zoom;
+                pb.BackColor = Color.White;
+                pb.Location = new Point(24, 18);
+                pb.Size = new Size(boxSize, boxSize);
+                pb.Cursor = Cursors.Hand;
+                pb.Click += delegate { dlg.Close(); };
+                dlg.Controls.Add(pb);
+
+                Label urlLbl = new Label();
+                urlLbl.Text = _primaryLanUrl;
+                urlLbl.Font = new Font("Consolas", 10F, FontStyle.Bold);
+                urlLbl.ForeColor = HubColors.AccentSoftText;
+                urlLbl.TextAlign = ContentAlignment.MiddleCenter;
+                urlLbl.Location = new Point(12, boxSize + 28);
+                urlLbl.Size = new Size(boxSize + 24, 22);
+                dlg.Controls.Add(urlLbl);
+
+                Label hintLbl = new Label();
+                hintLbl.Text = "Scan with phone / iPad camera on the same Wi-Fi";
+                hintLbl.Font = new Font("Segoe UI", 8F, FontStyle.Regular);
+                hintLbl.ForeColor = HubColors.TextMuted;
+                hintLbl.TextAlign = ContentAlignment.MiddleCenter;
+                hintLbl.Location = new Point(12, boxSize + 52);
+                hintLbl.Size = new Size(boxSize + 24, 20);
+                dlg.Controls.Add(hintLbl);
+
+                dlg.KeyPreview = true;
+                dlg.KeyDown += delegate(object s, KeyEventArgs e)
+                {
+                    if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Enter) dlg.Close();
+                };
+                dlg.ShowDialog(this);
             }
         }
 
@@ -2590,6 +3049,312 @@ namespace VirtualGrandMA2Tray
             {
                 // ignore form disposed during shutdown
             }
+        }
+    }
+
+    // Minimal self-contained ISO/IEC 18004 QR Code encoder (Byte mode, EC Level L, Versions 1-4).
+    // Supports URLs up to 78 UTF-8 bytes with zero external dependencies.
+    internal static class QrEncoder
+    {
+        private static readonly int[] DataCap = { 0, 17, 32, 53, 78 };
+        private static readonly int[] DataCw = { 0, 19, 34, 55, 80 };
+        private static readonly int[] EcCw = { 0, 7, 10, 15, 20 };
+        private static readonly int[] AlignPos = { 0, 0, 18, 22, 26 };
+        // ISO/IEC 18004 Table C.1 format info bits for EC Level L (01) and masks 0..7
+        private static readonly int[] FormatL = { 0x77C4, 0x72F3, 0x7DAA, 0x789D, 0x662F, 0x6318, 0x6C41, 0x6976 };
+
+        public static Bitmap RenderBitmap(string text, int scale, int quietZone)
+        {
+            bool[,] modules = Encode(text);
+            int n = modules.GetLength(0);
+            int imgSize = (n + quietZone * 2) * scale;
+            Bitmap bmp = new Bitmap(imgSize, imgSize, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+                using (SolidBrush dark = new SolidBrush(Color.FromArgb(14, 14, 16)))
+                {
+                    for (int r = 0; r < n; r++)
+                    {
+                        for (int c = 0; c < n; c++)
+                        {
+                            if (modules[r, c])
+                            {
+                                g.FillRectangle(dark, (c + quietZone) * scale, (r + quietZone) * scale, scale, scale);
+                            }
+                        }
+                    }
+                }
+            }
+            return bmp;
+        }
+
+        private static bool[,] Encode(string text)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(text ?? "");
+            int version = 0;
+            for (int v = 1; v <= 4; v++)
+            {
+                if (data.Length <= DataCap[v]) { version = v; break; }
+            }
+            if (version == 0) throw new InvalidOperationException("URL too long for compact QR encoder.");
+
+            int dataLen = DataCw[version];
+            int ecLen = EcCw[version];
+            byte[] cw = BuildCodewords(data, dataLen, ecLen);
+            int size = 17 + version * 4;
+
+            bool[,] isFunc = new bool[size, size];
+            bool[,] baseMod = new bool[size, size];
+            DrawFunctionPatterns(baseMod, isFunc, version, size);
+            PlaceDataBits(baseMod, isFunc, cw, size);
+
+            int bestScore = int.MaxValue;
+            bool[,] bestMat = null;
+            for (int mask = 0; mask < 8; mask++)
+            {
+                bool[,] m = (bool[,])baseMod.Clone();
+                ApplyMask(m, isFunc, mask, size);
+                DrawFormatInfo(m, FormatL[mask], size);
+                int score = ComputePenalty(m, size);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestMat = m;
+                }
+            }
+            return bestMat ?? baseMod;
+        }
+
+        private static byte[] BuildCodewords(byte[] input, int dataCw, int ecCw)
+        {
+            List<int> bits = new List<int>(dataCw * 8);
+            AppendBits(bits, 0x4, 4); // Byte mode
+            AppendBits(bits, input.Length, 8);
+            for (int i = 0; i < input.Length; i++) AppendBits(bits, input[i], 8);
+            int term = Math.Min(4, dataCw * 8 - bits.Count);
+            AppendBits(bits, 0, term);
+            while (bits.Count % 8 != 0) bits.Add(0);
+
+            byte[] data = new byte[dataCw];
+            for (int i = 0; i < bits.Count / 8; i++)
+            {
+                int b = 0;
+                for (int j = 0; j < 8; j++) b = (b << 1) | bits[i * 8 + j];
+                data[i] = (byte)b;
+            }
+            int idx = bits.Count / 8;
+            bool alt = false;
+            while (idx < dataCw)
+            {
+                data[idx++] = (byte)(alt ? 0x11 : 0xEC);
+                alt = !alt;
+            }
+
+            byte[] ec = ComputeReedSolomon(data, ecCw);
+            byte[] all = new byte[dataCw + ecCw];
+            Buffer.BlockCopy(data, 0, all, 0, dataCw);
+            Buffer.BlockCopy(ec, 0, all, dataCw, ecCw);
+            return all;
+        }
+
+        private static void AppendBits(List<int> bits, int val, int count)
+        {
+            for (int i = count - 1; i >= 0; i--) bits.Add((val >> i) & 1);
+        }
+
+        private static byte[] ComputeReedSolomon(byte[] data, int ecLen)
+        {
+            byte[] gen = new byte[ecLen];
+            gen[ecLen - 1] = 1;
+            int root = 1;
+            for (int i = 0; i < ecLen; i++)
+            {
+                for (int j = 0; j < ecLen; j++)
+                {
+                    gen[j] = GfMul(gen[j], root);
+                    if (j + 1 < ecLen) gen[j] ^= gen[j + 1];
+                }
+                root = GfMul(root, 0x02);
+            }
+            byte[] rem = new byte[ecLen];
+            for (int i = 0; i < data.Length; i++)
+            {
+                int factor = data[i] ^ rem[0];
+                Array.Copy(rem, 1, rem, 0, ecLen - 1);
+                rem[ecLen - 1] = 0;
+                for (int j = 0; j < ecLen; j++) rem[j] ^= GfMul(gen[j], factor);
+            }
+            return rem;
+        }
+
+        private static byte GfMul(int x, int y)
+        {
+            int z = 0;
+            for (int i = 7; i >= 0; i--)
+            {
+                z = (z << 1) ^ ((z >> 7) * 0x11D);
+                z ^= ((y >> i) & 1) * x;
+            }
+            return (byte)z;
+        }
+
+        private static void SetFunc(bool[,] m, bool[,] isFunc, int r, int c, bool dark)
+        {
+            if (r < 0 || c < 0 || r >= m.GetLength(0) || c >= m.GetLength(1)) return;
+            m[r, c] = dark;
+            isFunc[r, c] = true;
+        }
+
+        private static void DrawFinder(bool[,] m, bool[,] isFunc, int topR, int leftC)
+        {
+            for (int dr = -1; dr <= 7; dr++)
+            {
+                for (int dc = -1; dc <= 7; dc++)
+                {
+                    bool inside = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+                    bool dark = inside && (dr == 0 || dr == 6 || dc == 0 || dc == 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+                    SetFunc(m, isFunc, topR + dr, leftC + dc, dark);
+                }
+            }
+        }
+
+        private static void DrawFunctionPatterns(bool[,] m, bool[,] isFunc, int version, int size)
+        {
+            DrawFinder(m, isFunc, 0, 0);
+            DrawFinder(m, isFunc, 0, size - 7);
+            DrawFinder(m, isFunc, size - 7, 0);
+
+            for (int i = 8; i < size - 8; i++)
+            {
+                SetFunc(m, isFunc, 6, i, i % 2 == 0);
+                SetFunc(m, isFunc, i, 6, i % 2 == 0);
+            }
+
+            int ap = AlignPos[version];
+            if (ap > 0)
+            {
+                for (int dr = -2; dr <= 2; dr++)
+                {
+                    for (int dc = -2; dc <= 2; dc++)
+                    {
+                        bool dark = Math.Max(Math.Abs(dr), Math.Abs(dc)) != 1;
+                        SetFunc(m, isFunc, ap + dr, ap + dc, dark);
+                    }
+                }
+            }
+
+            // Reserve format info strips + mandatory dark module
+            for (int i = 0; i <= 8; i++)
+            {
+                if (!isFunc[8, i]) SetFunc(m, isFunc, 8, i, false);
+                if (!isFunc[i, 8]) SetFunc(m, isFunc, i, 8, false);
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                SetFunc(m, isFunc, 8, size - 1 - i, false);
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                SetFunc(m, isFunc, size - 1 - i, 8, false);
+            }
+            SetFunc(m, isFunc, size - 8, 8, true);
+        }
+
+        private static void PlaceDataBits(bool[,] m, bool[,] isFunc, byte[] cw, int size)
+        {
+            int bitIdx = 0;
+            int totalBits = cw.Length * 8;
+            bool upward = true;
+            for (int right = size - 1; right >= 1; right -= 2)
+            {
+                if (right == 6) right = 5;
+                for (int step = 0; step < size; step++)
+                {
+                    int r = upward ? (size - 1 - step) : step;
+                    for (int j = 0; j < 2; j++)
+                    {
+                        int c = right - j;
+                        if (!isFunc[r, c] && bitIdx < totalBits)
+                        {
+                            m[r, c] = ((cw[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1) == 1;
+                            bitIdx++;
+                        }
+                    }
+                }
+                upward = !upward;
+            }
+        }
+
+        private static void ApplyMask(bool[,] m, bool[,] isFunc, int mask, int size)
+        {
+            for (int r = 0; r < size; r++)
+            {
+                for (int c = 0; c < size; c++)
+                {
+                    if (isFunc[r, c]) continue;
+                    bool inv;
+                    switch (mask)
+                    {
+                        case 0: inv = (r + c) % 2 == 0; break;
+                        case 1: inv = r % 2 == 0; break;
+                        case 2: inv = c % 3 == 0; break;
+                        case 3: inv = (r + c) % 3 == 0; break;
+                        case 4: inv = (r / 2 + c / 3) % 2 == 0; break;
+                        case 5: inv = ((r * c) % 2) + ((r * c) % 3) == 0; break;
+                        case 6: inv = (((r * c) % 2) + ((r * c) % 3)) % 2 == 0; break;
+                        default: inv = (((r + c) % 2) + ((r * c) % 3)) % 2 == 0; break;
+                    }
+                    if (inv) m[r, c] = !m[r, c];
+                }
+            }
+        }
+
+        private static void DrawFormatInfo(bool[,] m, int bits, int size)
+        {
+            // ISO/IEC 18004 Fig 25: MSB (bit 14) starts at (8,0) & (size-1,8), LSB (bit 0) ends at (0,8) & (8,size-1)
+            for (int i = 0; i <= 5; i++) m[8, i] = ((bits >> (14 - i)) & 1) == 1;
+            m[8, 7] = ((bits >> 8) & 1) == 1;
+            m[8, 8] = ((bits >> 7) & 1) == 1;
+            m[7, 8] = ((bits >> 6) & 1) == 1;
+            for (int i = 9; i < 15; i++) m[14 - i, 8] = ((bits >> (14 - i)) & 1) == 1;
+
+            for (int i = 0; i < 7; i++) m[size - 1 - i, 8] = ((bits >> (14 - i)) & 1) == 1;
+            for (int i = 7; i < 15; i++) m[8, size - 15 + i] = ((bits >> (14 - i)) & 1) == 1;
+        }
+
+        private static int ComputePenalty(bool[,] m, int size)
+        {
+            int pen = 0;
+            for (int r = 0; r < size; r++)
+            {
+                int run = 1;
+                for (int c = 1; c < size; c++)
+                {
+                    if (m[r, c] == m[r, c - 1]) run++;
+                    else { if (run >= 5) pen += run - 2; run = 1; }
+                }
+                if (run >= 5) pen += run - 2;
+            }
+            for (int c = 0; c < size; c++)
+            {
+                int run = 1;
+                for (int r = 1; r < size; r++)
+                {
+                    if (m[r, c] == m[r - 1, c]) run++;
+                    else { if (run >= 5) pen += run - 2; run = 1; }
+                }
+                if (run >= 5) pen += run - 2;
+            }
+            for (int r = 0; r < size - 1; r++)
+            {
+                for (int c = 0; c < size - 1; c++)
+                {
+                    bool v = m[r, c];
+                    if (m[r, c + 1] == v && m[r + 1, c] == v && m[r + 1, c + 1] == v) pen += 3;
+                }
+            }
+            return pen;
         }
     }
 }

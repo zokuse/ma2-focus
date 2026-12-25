@@ -1181,6 +1181,11 @@ export async function handleTelnetApi(req, res) {
       cachedAt: cachedShowfileAt,
       version: cachedShowfileVersion,
       buildId: process.env.VMA2_BUILD_ID || null,
+      showfileName: cachedShowfile?.showfileName ?? null,
+      fixtureCount: cachedShowfile?.fixtures?.length ?? 0,
+      patchFixtureCount: cachedShowfile?.patchFixtures?.length ?? 0,
+      groupCount: cachedShowfile?.groups?.length ?? 0,
+      presetCount: cachedShowfile?.presets?.length ?? 0,
       ...(isMetaOnly ? {} : { showfile: cachedShowfile }),
     });
     return true;
