@@ -1350,9 +1350,9 @@ namespace VirtualGrandMA2Tray
             ForeColor = HubColors.Text;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(740, 486);
-            MinimumSize = new Size(740, 486);
-            MaximumSize = new Size(740, 486);
+            ClientSize = new Size(740, 520);
+            MinimumSize = new Size(740, 520);
+            MaximumSize = new Size(740, 520);
             StartPosition = FormStartPosition.CenterScreen;
             DoubleBuffered = true;
 
@@ -1499,130 +1499,41 @@ namespace VirtualGrandMA2Tray
             _settingsBtn.Click += delegate { ShowSettingsDialog(); };
             Controls.Add(_settingsBtn);
 
-            // ── Left Column: REMOTE ACCESS (Always-visible QR + URL) ─────────
-            HubSectionHeader accessHeader = new HubSectionHeader();
-            accessHeader.Text = "REMOTE ACCESS";
-            accessHeader.Location = new Point(20, 108);
-            accessHeader.Size = new Size(254, 18);
-            Controls.Add(accessHeader);
-
-            RoundedCardPanel accessCard = new RoundedCardPanel();
-            accessCard.Location = new Point(20, 130);
-            accessCard.Size = new Size(254, 300);
-            Controls.Add(accessCard);
-
-            RoundedCardPanel qrFrame = new RoundedCardPanel();
-            qrFrame.CornerRadius = 10;
-            qrFrame.FillColor = Color.White;
-            qrFrame.BorderColor = HubColors.Border;
-            qrFrame.Location = new Point(37, 16);
-            qrFrame.Size = new Size(180, 180);
-            qrFrame.Cursor = Cursors.Hand;
-            qrFrame.Click += delegate { ShowQrDialog(); };
-            accessCard.Controls.Add(qrFrame);
-
-            _inlineQrBox = new PictureBox();
-            _inlineQrBox.SizeMode = PictureBoxSizeMode.Zoom;
-            _inlineQrBox.BackColor = Color.White;
-            _inlineQrBox.Location = new Point(6, 6);
-            _inlineQrBox.Size = new Size(168, 168);
-            _inlineQrBox.Cursor = Cursors.Hand;
-            _inlineQrBox.Click += delegate { ShowQrDialog(); };
-            qrFrame.Controls.Add(_inlineQrBox);
-
-            RoundedCardPanel urlWell = new RoundedCardPanel();
-            urlWell.CornerRadius = 8;
-            urlWell.FillColor = HubColors.InputBg;
-            urlWell.BorderColor = Color.FromArgb(62, 62, 66);
-            urlWell.Location = new Point(14, 208);
-            urlWell.Size = new Size(226, 36);
-            accessCard.Controls.Add(urlWell);
-
-            _urlValueLabel = new Label();
-            _urlValueLabel.Text = _primaryLanUrl;
-            _urlValueLabel.Font = new Font("Consolas", 9.25F, FontStyle.Bold);
-            _urlValueLabel.ForeColor = HubColors.AccentSoftText;
-            _urlValueLabel.Location = new Point(10, 9);
-            _urlValueLabel.Size = new Size(182, 19);
-            _urlValueLabel.Cursor = Cursors.Hand;
-            _urlValueLabel.AutoEllipsis = true;
-            _urlValueLabel.Click += delegate { CopyPrimaryUrl(); };
-            urlWell.Controls.Add(_urlValueLabel);
-
-            Label adapterDropBtn = new Label();
-            adapterDropBtn.Text = "▾";
-            adapterDropBtn.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            adapterDropBtn.ForeColor = HubColors.TextMuted;
-            adapterDropBtn.TextAlign = ContentAlignment.MiddleCenter;
-            adapterDropBtn.Location = new Point(194, 4);
-            adapterDropBtn.Size = new Size(26, 28);
-            adapterDropBtn.Cursor = Cursors.Hand;
-            adapterDropBtn.Click += delegate { ShowAdapterPickerMenu(urlWell); };
-            urlWell.Controls.Add(adapterDropBtn);
-
-            _qrBtn = new HubButton();
-            _qrBtn.Text = "Enlarge";
-            _qrBtn.Visible = false;
-            _qrBtn.Click += delegate { ShowQrDialog(); };
-
-            _copyBtn = new HubButton();
-            _copyBtn.Text = "Copy URL";
-            _copyBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _copyBtn.Location = new Point(14, 254);
-            _copyBtn.Size = new Size(109, 34);
-            _copyBtn.Click += delegate { CopyPrimaryUrl(); };
-            accessCard.Controls.Add(_copyBtn);
-
-            _openBtn = new HubButton();
-            _openBtn.Text = "Open Web";
-            _openBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
-            _openBtn.Location = new Point(131, 254);
-            _openBtn.Size = new Size(109, 34);
-            _openBtn.Click += delegate { OpenBrowser(); };
-            accessCard.Controls.Add(_openBtn);
-
-            // ── Right Column: STATUS (2×2 Grid) + Spacious LIVE LOG ──────────
+            // ── Top-Left: SYSTEM STATUS (Step 1: check health first) ─────────
             HubSectionHeader connHeader = new HubSectionHeader();
-            connHeader.Text = "STATUS";
-            connHeader.Location = new Point(288, 108);
+            connHeader.Text = "1 · SYSTEM STATUS";
+            connHeader.Location = new Point(20, 108);
             connHeader.Size = new Size(432, 18);
             Controls.Add(connHeader);
 
             // Card 1: Web Server (HTTP host side)
             RoundedCardPanel serverCard = new RoundedCardPanel();
-            serverCard.Location = new Point(288, 130);
-            serverCard.Size = new Size(210, 82);
+            serverCard.Location = new Point(20, 130);
+            serverCard.Size = new Size(432, 62);
             Controls.Add(serverCard);
 
             Label serverCardTitle = new Label();
             serverCardTitle.Text = "Web Server";
-            serverCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            serverCardTitle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
             serverCardTitle.ForeColor = HubColors.TextBright;
-            serverCardTitle.Location = new Point(12, 11);
+            serverCardTitle.Location = new Point(14, 11);
             serverCardTitle.AutoSize = true;
             serverCard.Controls.Add(serverCardTitle);
 
-            _serverPill = new HubStatusPill();
-            _serverPill.Text = "STOPPED";
-            _serverPill.AccentColor = HubColors.Danger;
-            _serverPill.Location = new Point(120, 10);
-            _serverPill.Size = new Size(78, 22);
-            serverCard.Controls.Add(_serverPill);
-
             _serverDetailLabel = new Label();
             _serverDetailLabel.Text = "LAN · 0.0.0.0:3000";
-            _serverDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _serverDetailLabel.Font = new Font("Consolas", 8F, FontStyle.Regular);
             _serverDetailLabel.ForeColor = HubColors.TextMuted;
-            _serverDetailLabel.Location = new Point(12, 47);
-            _serverDetailLabel.Size = new Size(112, 18);
+            _serverDetailLabel.Location = new Point(14, 34);
+            _serverDetailLabel.Size = new Size(204, 18);
             _serverDetailLabel.AutoEllipsis = true;
             serverCard.Controls.Add(_serverDetailLabel);
 
             _lanSwitch = new HubToggleSwitch();
-            _lanSwitch.Text = "LAN";
+            _lanSwitch.Text = "Network";
             _lanSwitch.Checked = _lanMode;
-            _lanSwitch.Location = new Point(126, 43);
-            _lanSwitch.Size = new Size(72, 26);
+            _lanSwitch.Location = new Point(226, 18);
+            _lanSwitch.Size = new Size(100, 26);
             _lanSwitch.CheckedChanged += delegate
             {
                 _lanMode = _lanSwitch.Checked;
@@ -1633,48 +1544,65 @@ namespace VirtualGrandMA2Tray
             };
             serverCard.Controls.Add(_lanSwitch);
 
-            // Card 2: grandMA2 Telnet (console link + active showfile summary)
+            _serverPill = new HubStatusPill();
+            _serverPill.Text = "STOPPED";
+            _serverPill.AccentColor = HubColors.Danger;
+            _serverPill.Location = new Point(332, 20);
+            _serverPill.Size = new Size(86, 22);
+            serverCard.Controls.Add(_serverPill);
+
+            // Card 2: grandMA2 Telnet + Showfile + inline Re-sync
             RoundedCardPanel telnetCard = new RoundedCardPanel();
-            telnetCard.Location = new Point(510, 130);
-            telnetCard.Size = new Size(210, 82);
+            telnetCard.Location = new Point(20, 202);
+            telnetCard.Size = new Size(432, 82);
             Controls.Add(telnetCard);
 
             Label telnetCardTitle = new Label();
-            telnetCardTitle.Text = "grandMA2";
-            telnetCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            telnetCardTitle.Text = "grandMA2 Telnet";
+            telnetCardTitle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
             telnetCardTitle.ForeColor = HubColors.TextBright;
-            telnetCardTitle.Location = new Point(12, 11);
+            telnetCardTitle.Location = new Point(14, 11);
             telnetCardTitle.AutoSize = true;
             telnetCard.Controls.Add(telnetCardTitle);
 
             _telnetPill = new HubStatusPill();
             _telnetPill.Text = "OFFLINE";
             _telnetPill.AccentColor = HubColors.Danger;
-            _telnetPill.Location = new Point(106, 10);
-            _telnetPill.Size = new Size(92, 22);
+            _telnetPill.Location = new Point(316, 10);
+            _telnetPill.Size = new Size(102, 22);
             telnetCard.Controls.Add(_telnetPill);
 
             _telnetDetailLabel = new Label();
             _telnetDetailLabel.Text = "Server stopped";
-            _telnetDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _telnetDetailLabel.Font = new Font("Consolas", 8F, FontStyle.Regular);
             _telnetDetailLabel.ForeColor = HubColors.TextMuted;
-            _telnetDetailLabel.Location = new Point(12, 39);
-            _telnetDetailLabel.Size = new Size(186, 17);
+            _telnetDetailLabel.Location = new Point(14, 36);
+            _telnetDetailLabel.Size = new Size(312, 18);
             _telnetDetailLabel.AutoEllipsis = true;
             telnetCard.Controls.Add(_telnetDetailLabel);
 
             _showfileDetailLabel = new Label();
             _showfileDetailLabel.Text = "Showfile: —";
-            _showfileDetailLabel.Font = new Font("Consolas", 7.5F, FontStyle.Regular);
+            _showfileDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
             _showfileDetailLabel.ForeColor = HubColors.TextDim;
-            _showfileDetailLabel.Location = new Point(12, 57);
-            _showfileDetailLabel.Size = new Size(186, 17);
+            _showfileDetailLabel.Location = new Point(14, 56);
+            _showfileDetailLabel.Size = new Size(312, 18);
             _showfileDetailLabel.AutoEllipsis = true;
             telnetCard.Controls.Add(_showfileDetailLabel);
 
+            _resyncBtn = new HubButton();
+            _resyncBtn.Text = "Re-sync";
+            _resyncBtn.Font = new Font("Segoe UI", 7.75F, FontStyle.Bold);
+            _resyncBtn.CornerRadius = 6;
+            _resyncBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _resyncBtn.Location = new Point(338, 42);
+            _resyncBtn.Size = new Size(80, 28);
+            _resyncBtn.Click += delegate { TriggerForceSync(); };
+            telnetCard.Controls.Add(_resyncBtn);
+
             // Card 3: Active Clients
             RoundedCardPanel clientsCard = new RoundedCardPanel();
-            clientsCard.Location = new Point(288, 222);
+            clientsCard.Location = new Point(20, 294);
             clientsCard.Size = new Size(210, 62);
             Controls.Add(clientsCard);
 
@@ -1697,14 +1625,14 @@ namespace VirtualGrandMA2Tray
             _clientsDetailLabel.Text = "No remote sessions";
             _clientsDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
             _clientsDetailLabel.ForeColor = HubColors.TextMuted;
-            _clientsDetailLabel.Location = new Point(12, 37);
+            _clientsDetailLabel.Location = new Point(12, 36);
             _clientsDetailLabel.Size = new Size(186, 17);
             _clientsDetailLabel.AutoEllipsis = true;
             clientsCard.Controls.Add(_clientsDetailLabel);
 
             // Card 4: Art-Net DMX Listener
             RoundedCardPanel artnetCard = new RoundedCardPanel();
-            artnetCard.Location = new Point(510, 222);
+            artnetCard.Location = new Point(242, 294);
             artnetCard.Size = new Size(210, 62);
             Controls.Add(artnetCard);
 
@@ -1727,16 +1655,96 @@ namespace VirtualGrandMA2Tray
             _artnetDetailLabel.Text = "UDP 6454 · Stopped";
             _artnetDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
             _artnetDetailLabel.ForeColor = HubColors.TextMuted;
-            _artnetDetailLabel.Location = new Point(12, 37);
+            _artnetDetailLabel.Location = new Point(12, 36);
             _artnetDetailLabel.Size = new Size(186, 17);
             _artnetDetailLabel.AutoEllipsis = true;
             artnetCard.Controls.Add(_artnetDetailLabel);
 
-            // ── Section: LIVE LOG (spacious right panel) ─────────────────────
+            // ── Top-Right: CONNECT DEVICE (Step 2: scan QR or copy URL) ──────
+            HubSectionHeader accessHeader = new HubSectionHeader();
+            accessHeader.Text = "2 · CONNECT DEVICE";
+            accessHeader.Location = new Point(466, 108);
+            accessHeader.Size = new Size(254, 18);
+            Controls.Add(accessHeader);
+
+            RoundedCardPanel accessCard = new RoundedCardPanel();
+            accessCard.Location = new Point(466, 130);
+            accessCard.Size = new Size(254, 226);
+            Controls.Add(accessCard);
+
+            RoundedCardPanel qrFrame = new RoundedCardPanel();
+            qrFrame.CornerRadius = 10;
+            qrFrame.FillColor = Color.White;
+            qrFrame.BorderColor = HubColors.Border;
+            qrFrame.Location = new Point(62, 12);
+            qrFrame.Size = new Size(130, 130);
+            qrFrame.Cursor = Cursors.Hand;
+            qrFrame.Click += delegate { ShowQrDialog(); };
+            accessCard.Controls.Add(qrFrame);
+
+            _inlineQrBox = new PictureBox();
+            _inlineQrBox.SizeMode = PictureBoxSizeMode.Zoom;
+            _inlineQrBox.BackColor = Color.White;
+            _inlineQrBox.Location = new Point(5, 5);
+            _inlineQrBox.Size = new Size(120, 120);
+            _inlineQrBox.Cursor = Cursors.Hand;
+            _inlineQrBox.Click += delegate { ShowQrDialog(); };
+            qrFrame.Controls.Add(_inlineQrBox);
+
+            RoundedCardPanel urlWell = new RoundedCardPanel();
+            urlWell.CornerRadius = 8;
+            urlWell.FillColor = HubColors.InputBg;
+            urlWell.BorderColor = Color.FromArgb(62, 62, 66);
+            urlWell.Location = new Point(14, 149);
+            urlWell.Size = new Size(226, 30);
+            accessCard.Controls.Add(urlWell);
+
+            _urlValueLabel = new Label();
+            _urlValueLabel.Text = _primaryLanUrl;
+            _urlValueLabel.Font = new Font("Consolas", 8.75F, FontStyle.Bold);
+            _urlValueLabel.ForeColor = HubColors.AccentSoftText;
+            _urlValueLabel.Location = new Point(10, 7);
+            _urlValueLabel.Size = new Size(184, 17);
+            _urlValueLabel.Cursor = Cursors.Hand;
+            _urlValueLabel.AutoEllipsis = true;
+            _urlValueLabel.Click += delegate { CopyPrimaryUrl(); };
+            urlWell.Controls.Add(_urlValueLabel);
+
+            Label adapterDropBtn = new Label();
+            adapterDropBtn.Text = "▾";
+            adapterDropBtn.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            adapterDropBtn.ForeColor = HubColors.TextMuted;
+            adapterDropBtn.TextAlign = ContentAlignment.MiddleCenter;
+            adapterDropBtn.Location = new Point(196, 2);
+            adapterDropBtn.Size = new Size(24, 24);
+            adapterDropBtn.Cursor = Cursors.Hand;
+            adapterDropBtn.Click += delegate { ShowAdapterPickerMenu(urlWell); };
+            urlWell.Controls.Add(adapterDropBtn);
+
+            _qrBtn = new HubButton();
+            _qrBtn.Visible = false;
+
+            _copyBtn = new HubButton();
+            _copyBtn.Text = "Copy URL";
+            _copyBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _copyBtn.Location = new Point(14, 186);
+            _copyBtn.Size = new Size(109, 29);
+            _copyBtn.Click += delegate { CopyPrimaryUrl(); };
+            accessCard.Controls.Add(_copyBtn);
+
+            _openBtn = new HubButton();
+            _openBtn.Text = "Open Web";
+            _openBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
+            _openBtn.Location = new Point(131, 186);
+            _openBtn.Size = new Size(109, 29);
+            _openBtn.Click += delegate { OpenBrowser(); };
+            accessCard.Controls.Add(_openBtn);
+
+            // ── Bottom Full-Width: LIVE LOG ──────────────────────────────────
             HubSectionHeader logHeader = new HubSectionHeader();
             logHeader.Text = "LIVE LOG";
-            logHeader.Location = new Point(288, 296);
-            logHeader.Size = new Size(364, 18);
+            logHeader.Location = new Point(20, 368);
+            logHeader.Size = new Size(632, 18);
             Controls.Add(logHeader);
 
             _clearBtn = new HubButton();
@@ -1744,7 +1752,7 @@ namespace VirtualGrandMA2Tray
             _clearBtn.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
             _clearBtn.CornerRadius = 6;
             _clearBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _clearBtn.Location = new Point(660, 293);
+            _clearBtn.Location = new Point(660, 365);
             _clearBtn.Size = new Size(60, 22);
             _clearBtn.Click += delegate
             {
@@ -1757,8 +1765,8 @@ namespace VirtualGrandMA2Tray
             logCard.CornerRadius = 10;
             logCard.FillColor = HubColors.InputBg;
             logCard.BorderColor = HubColors.Border;
-            logCard.Location = new Point(288, 318);
-            logCard.Size = new Size(432, 112);
+            logCard.Location = new Point(20, 390);
+            logCard.Size = new Size(700, 76);
             Controls.Add(logCard);
 
             _logBox = new TextBox();
@@ -1769,16 +1777,16 @@ namespace VirtualGrandMA2Tray
             _logBox.ForeColor = Color.FromArgb(212, 212, 216);
             _logBox.Font = new Font("Consolas", 8F, FontStyle.Regular);
             _logBox.BorderStyle = BorderStyle.None;
-            _logBox.Location = new Point(10, 8);
-            _logBox.Size = new Size(412, 96);
+            _logBox.Location = new Point(12, 8);
+            _logBox.Size = new Size(676, 60);
             _logBox.HandleCreated += ApplyDarkScrollbar;
             logCard.Controls.Add(_logBox);
 
-            // ── Footer Action Bar ────────────────────────────────────────────
+            // ── Footer Action Bar (clean server lifecycle controls) ──────────
             _toggleBtn = new HubButton();
             _toggleBtn.Text = "Start Server";
             _toggleBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
-            _toggleBtn.Location = new Point(20, 442);
+            _toggleBtn.Location = new Point(20, 476);
             _toggleBtn.Size = new Size(116, 32);
             _toggleBtn.Click += delegate
             {
@@ -1790,23 +1798,15 @@ namespace VirtualGrandMA2Tray
             _restartBtn = new HubButton();
             _restartBtn.Text = "Restart";
             _restartBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _restartBtn.Location = new Point(144, 442);
+            _restartBtn.Location = new Point(144, 476);
             _restartBtn.Size = new Size(88, 32);
             _restartBtn.Click += delegate { RestartServer(); };
             Controls.Add(_restartBtn);
 
-            _resyncBtn = new HubButton();
-            _resyncBtn.Text = "Re-sync";
-            _resyncBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _resyncBtn.Location = new Point(240, 442);
-            _resyncBtn.Size = new Size(88, 32);
-            _resyncBtn.Click += delegate { TriggerForceSync(); };
-            Controls.Add(_resyncBtn);
-
             _hideBtn = new HubButton();
             _hideBtn.Text = "Hide to Tray";
             _hideBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _hideBtn.Location = new Point(336, 442);
+            _hideBtn.Location = new Point(240, 476);
             _hideBtn.Size = new Size(106, 32);
             _hideBtn.Click += delegate { HideToTray(); };
             Controls.Add(_hideBtn);
@@ -1815,7 +1815,7 @@ namespace VirtualGrandMA2Tray
             footerCopy.Text = "© 2026 zokuse";
             footerCopy.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
             footerCopy.ForeColor = HubColors.FooterDim;
-            footerCopy.Location = new Point(580, 450);
+            footerCopy.Location = new Point(580, 484);
             footerCopy.Size = new Size(140, 18);
             footerCopy.TextAlign = ContentAlignment.MiddleRight;
             Controls.Add(footerCopy);
