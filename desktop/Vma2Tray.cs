@@ -138,7 +138,7 @@ namespace VirtualGrandMA2Tray
 
         public RoundedCardPanel()
         {
-            CornerRadius = 5;
+            CornerRadius = 12;
             FillColor = HubColors.Surface;
             BorderColor = HubColors.Border;
             BorderThickness = 1;
@@ -205,7 +205,7 @@ namespace VirtualGrandMA2Tray
 
         public HubTextBox()
         {
-            CornerRadius = 4;
+            CornerRadius = 8;
             DoubleBuffered = true;
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
@@ -317,9 +317,9 @@ namespace VirtualGrandMA2Tray
 
         public HubButton()
         {
-            CornerRadius = 4;
+            CornerRadius = 8;
             Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            Font = new Font("Segoe UI", 8.75F, FontStyle.Bold);
             TabStop = true;
             DoubleBuffered = true;
             SetStyle(
@@ -402,39 +402,37 @@ namespace VirtualGrandMA2Tray
             switch (_style)
             {
                 case HubButtonStyle.PrimaryYellow:
-                    bg = _pressed
-                        ? Color.FromArgb(217, 168, 22)
-                        : (_hover ? Color.FromArgb(253, 224, 71) : Color.FromArgb(250, 204, 21));
-                    border = _hover ? Color.FromArgb(254, 240, 138) : Color.FromArgb(250, 204, 21);
-                    fg = Color.FromArgb(14, 14, 16);
+                    bg = HubDraw.WithAlpha(HubColors.Accent, _pressed ? 70 : (_hover ? 52 : 28));
+                    border = HubDraw.WithAlpha(HubColors.Accent, _hover ? 165 : 95);
+                    fg = _hover ? HubColors.AccentHover : HubColors.Accent;
                     break;
                 case HubButtonStyle.PullGreen:
-                    bg = _pressed ? Color.FromArgb(15, 48, 30) : (_hover ? Color.FromArgb(20, 62, 40) : Color.FromArgb(14, 38, 25));
-                    border = _hover ? Color.FromArgb(52, 211, 153) : Color.FromArgb(30, 96, 62);
-                    fg = Color.FromArgb(167, 243, 208);
+                    bg = HubDraw.WithAlpha(HubColors.Success, _pressed ? 70 : (_hover ? 50 : 26));
+                    border = HubDraw.WithAlpha(HubColors.Success, _hover ? 160 : 90);
+                    fg = HubColors.Success;
                     break;
                 case HubButtonStyle.SendBlue:
-                    bg = _pressed ? Color.FromArgb(18, 38, 72) : (_hover ? Color.FromArgb(24, 52, 96) : Color.FromArgb(16, 30, 56));
-                    border = _hover ? Color.FromArgb(96, 165, 250) : Color.FromArgb(40, 74, 132);
-                    fg = Color.FromArgb(191, 219, 254);
+                    bg = HubDraw.WithAlpha(HubColors.Info, _pressed ? 70 : (_hover ? 50 : 26));
+                    border = HubDraw.WithAlpha(HubColors.Info, _hover ? 160 : 90);
+                    fg = HubColors.Info;
                     break;
                 case HubButtonStyle.DangerRed:
-                    bg = _pressed ? Color.FromArgb(68, 22, 22) : (_hover ? Color.FromArgb(88, 28, 28) : Color.FromArgb(52, 18, 18));
-                    border = _hover ? Color.FromArgb(248, 113, 113) : Color.FromArgb(120, 42, 42);
-                    fg = Color.FromArgb(254, 202, 202);
+                    bg = HubDraw.WithAlpha(HubColors.Danger, _pressed ? 72 : (_hover ? 52 : 26));
+                    border = HubDraw.WithAlpha(HubColors.Danger, _hover ? 165 : 95);
+                    fg = HubColors.Danger;
                     break;
                 default:
-                    bg = _pressed ? Color.FromArgb(26, 26, 29) : (_hover ? Color.FromArgb(46, 46, 51) : Color.FromArgb(34, 34, 38));
-                    border = _hover ? Color.FromArgb(84, 84, 92) : Color.FromArgb(58, 58, 64);
-                    fg = _hover ? Color.FromArgb(255, 255, 255) : Color.FromArgb(228, 228, 231);
+                    bg = HubDraw.WithAlpha(Color.White, _pressed ? 30 : (_hover ? 20 : 8));
+                    border = _hover ? Color.FromArgb(105, 105, 105) : HubColors.Border;
+                    fg = _hover ? HubColors.TextBright : HubColors.TextMuted;
                     break;
             }
 
             if (!Enabled)
             {
-                bg = Color.FromArgb(22, 22, 24);
-                border = Color.FromArgb(40, 40, 44);
-                fg = Color.FromArgb(92, 92, 98);
+                bg = HubDraw.WithAlpha(Color.White, 6);
+                border = Color.FromArgb(44, 44, 44);
+                fg = Color.FromArgb(95, 95, 95);
             }
 
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
@@ -507,7 +505,7 @@ namespace VirtualGrandMA2Tray
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            int radius = 4;
+            int radius = Math.Max(4, (Height - 1) / 2);
 
             using (GraphicsPath path = HubDraw.RoundedRect(rect, radius))
             {
@@ -900,492 +898,9 @@ namespace VirtualGrandMA2Tray
         }
     }
 
-    static class ObsidianColors
-    {
-        public static readonly Color Bg = Color.FromArgb(11, 11, 12);              // #0b0b0c
-        public static readonly Color MetricsBg = Color.FromArgb(16, 16, 18);       // #101012
-        public static readonly Color LogBg = Color.FromArgb(8, 8, 9);              // #080809
-        public static readonly Color WellBg = Color.FromArgb(20, 20, 22);          // #141416
-        public static readonly Color WellBorder = Color.FromArgb(40, 40, 44);      // #28282c
-        public static readonly Color SegBg = Color.FromArgb(28, 28, 31);           // #1c1c1f
-        public static readonly Color SegHover = Color.FromArgb(42, 42, 46);        // #2a2a2e
-        public static readonly Color SegBorder = Color.FromArgb(48, 48, 52);       // #303034
-        public static readonly Color OuterBorder = Color.FromArgb(36, 36, 40);     // #242428
-        public static readonly Color Divider = Color.FromArgb(31, 31, 35);         // #1f1f23
-        public static readonly Color PillDark = Color.FromArgb(34, 34, 37);        // #222225
-        public static readonly Color PillDarkHover = Color.FromArgb(46, 46, 50);   // #2e2e32
-        public static readonly Color PillDarkBorder = Color.FromArgb(56, 56, 62);  // #38383e
-        public static readonly Color Yellow = Color.FromArgb(250, 204, 21);        // #facc15
-        public static readonly Color YellowHover = Color.FromArgb(253, 224, 71);   // #fde047
-        public static readonly Color YellowText = Color.FromArgb(253, 224, 71);    // #fde047
-        public static readonly Color Emerald = Color.FromArgb(52, 211, 153);       // #34d399
-        public static readonly Color Amber = Color.FromArgb(251, 191, 36);         // #fbbf24
-        public static readonly Color AmberSoft = Color.FromArgb(252, 211, 77);     // #fcd34d
-        public static readonly Color TextBright = Color.FromArgb(255, 255, 255);   // #ffffff
-        public static readonly Color Text = Color.FromArgb(228, 228, 231);         // #e4e4e7
-        public static readonly Color TextSecondary = Color.FromArgb(161, 161, 170);// #a1a1aa
-        public static readonly Color TextDim = Color.FromArgb(113, 113, 122);      // #71717a
-        public static readonly Color TextFaint = Color.FromArgb(82, 82, 91);       // #52525b
-    }
-
-    class ObsidianSurfacePanel : Panel
-    {
-        public ObsidianSurfacePanel()
-        {
-            DoubleBuffered = true;
-            ResizeRedraw = true;
-            SetStyle(
-                ControlStyles.AllPaintingInWmPaint |
-                ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.ResizeRedraw |
-                ControlStyles.UserPaint,
-                true
-            );
-        }
-    }
-
-    class ObsidianPillButton : Control
-    {
-        private bool _isPrimary;
-        private bool _hover;
-        private bool _pressed;
-
-        public bool IsPrimary
-        {
-            get { return _isPrimary; }
-            set { _isPrimary = value; Invalidate(); }
-        }
-
-        public ObsidianPillButton()
-        {
-            Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 8.75F, FontStyle.Bold);
-            TabStop = true;
-            DoubleBuffered = true;
-            SetStyle(
-                ControlStyles.AllPaintingInWmPaint |
-                ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.ResizeRedraw |
-                ControlStyles.Selectable |
-                ControlStyles.SupportsTransparentBackColor |
-                ControlStyles.UserPaint,
-                true
-            );
-            BackColor = Color.Transparent;
-        }
-
-        protected override void OnTextChanged(EventArgs e)
-        {
-            base.OnTextChanged(e);
-            Invalidate();
-        }
-
-        protected override void OnEnabledChanged(EventArgs e)
-        {
-            base.OnEnabledChanged(e);
-            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
-            Invalidate();
-        }
-
-        protected override void OnMouseEnter(EventArgs e)
-        {
-            base.OnMouseEnter(e);
-            _hover = true;
-            Invalidate();
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            _hover = false;
-            _pressed = false;
-            Invalidate();
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            if (e.Button == MouseButtons.Left && Enabled)
-            {
-                _pressed = true;
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            base.OnMouseUp(e);
-            if (_pressed)
-            {
-                _pressed = false;
-                Invalidate();
-            }
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-            Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            int radius = rect.Height / 2;
-
-            Color bg;
-            Color border;
-            Color fg;
-            if (!Enabled)
-            {
-                bg = ObsidianColors.WellBg;
-                border = ObsidianColors.WellBorder;
-                fg = ObsidianColors.TextFaint;
-            }
-            else if (_isPrimary)
-            {
-                bg = _pressed ? Color.FromArgb(234, 179, 8) : (_hover ? ObsidianColors.YellowHover : ObsidianColors.Yellow);
-                border = ObsidianColors.YellowHover;
-                fg = Color.FromArgb(9, 9, 11);
-            }
-            else
-            {
-                bg = _pressed ? Color.FromArgb(28, 28, 30) : (_hover ? ObsidianColors.PillDarkHover : ObsidianColors.PillDark);
-                border = _hover ? Color.FromArgb(78, 78, 84) : ObsidianColors.PillDarkBorder;
-                fg = ObsidianColors.Text;
-            }
-
-            using (GraphicsPath path = HubDraw.RoundedRect(rect, radius))
-            {
-                using (SolidBrush b = new SolidBrush(bg))
-                {
-                    g.FillPath(b, path);
-                }
-                using (Pen p = new Pen(border, 1f))
-                {
-                    g.DrawPath(p, path);
-                }
-            }
-
-            TextRenderer.DrawText(
-                g,
-                Text,
-                Font,
-                new Rectangle(0, 0, Width, Height),
-                fg,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix
-            );
-        }
-    }
-
-    class ObsidianSegmentedBar : Control
-    {
-        private readonly string[] _labels = new string[] { "Copy", "QR", "Open" };
-        private readonly int[] _widths = new int[] { 48, 38, 50 };
-        private int _hoverIdx = -1;
-        private int _pressedIdx = -1;
-        private bool _copyActive;
-        private bool _actionsEnabled = true;
-
-        public event EventHandler CopyClicked;
-        public event EventHandler QrClicked;
-        public event EventHandler OpenClicked;
-
-        public bool CopyFlash
-        {
-            get { return _copyActive; }
-            set { _copyActive = value; Invalidate(); }
-        }
-
-        public bool ActionsEnabled
-        {
-            get { return _actionsEnabled; }
-            set { _actionsEnabled = value; Invalidate(); }
-        }
-
-        public ObsidianSegmentedBar()
-        {
-            Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-            Size = new Size(136, 30);
-            DoubleBuffered = true;
-            SetStyle(
-                ControlStyles.AllPaintingInWmPaint |
-                ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.ResizeRedraw |
-                ControlStyles.SupportsTransparentBackColor |
-                ControlStyles.UserPaint,
-                true
-            );
-            BackColor = Color.Transparent;
-        }
-
-        private int HitTestIndex(int x)
-        {
-            int cur = 0;
-            for (int i = 0; i < _widths.Length; i++)
-            {
-                if (x >= cur && x < cur + _widths[i]) return i;
-                cur += _widths[i];
-            }
-            return -1;
-        }
-
-        private bool IsSegmentEnabled(int idx)
-        {
-            // QR & Copy remain usable for inspecting target URL; Open needs running server
-            if (idx == 2) return _actionsEnabled;
-            return true;
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            int idx = HitTestIndex(e.X);
-            if (idx != _hoverIdx)
-            {
-                _hoverIdx = idx;
-                Cursor = (idx >= 0 && IsSegmentEnabled(idx)) ? Cursors.Hand : Cursors.Default;
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            _hoverIdx = -1;
-            _pressedIdx = -1;
-            Invalidate();
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left) return;
-            int idx = HitTestIndex(e.X);
-            if (idx >= 0 && IsSegmentEnabled(idx))
-            {
-                _pressedIdx = idx;
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            base.OnMouseUp(e);
-            int pressed = _pressedIdx;
-            _pressedIdx = -1;
-            Invalidate();
-            if (pressed >= 0 && pressed == HitTestIndex(e.X) && IsSegmentEnabled(pressed))
-            {
-                if (pressed == 0 && CopyClicked != null) CopyClicked(this, EventArgs.Empty);
-                else if (pressed == 1 && QrClicked != null) QrClicked(this, EventArgs.Empty);
-                else if (pressed == 2 && OpenClicked != null) OpenClicked(this, EventArgs.Empty);
-            }
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-            Rectangle outer = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (GraphicsPath clip = HubDraw.RoundedRect(outer, 6))
-            {
-                using (SolidBrush bg = new SolidBrush(ObsidianColors.SegBg))
-                {
-                    g.FillPath(bg, clip);
-                }
-
-                GraphicsState st = g.Save();
-                g.SetClip(clip);
-
-                int x = 0;
-                for (int i = 0; i < _labels.Length; i++)
-                {
-                    int w = _widths[i];
-                    bool segEnabled = IsSegmentEnabled(i);
-                    Rectangle segRect = new Rectangle(x, 0, w, Height);
-
-                    if (segEnabled && (_pressedIdx == i || _hoverIdx == i))
-                    {
-                        Color hbg = _pressedIdx == i ? Color.FromArgb(52, 52, 56) : ObsidianColors.SegHover;
-                        using (SolidBrush hb = new SolidBrush(hbg))
-                        {
-                            g.FillRectangle(hb, segRect);
-                        }
-                    }
-
-                    string text = (i == 0 && _copyActive) ? "OK" : _labels[i];
-                    Color fg;
-                    if (!segEnabled) fg = ObsidianColors.TextFaint;
-                    else if (i == 0 && _copyActive) fg = ObsidianColors.Emerald;
-                    else if (i == 1) fg = ObsidianColors.YellowText;
-                    else fg = ObsidianColors.Text;
-
-                    TextRenderer.DrawText(
-                        g,
-                        text,
-                        Font,
-                        segRect,
-                        fg,
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix
-                    );
-
-                    if (i < _labels.Length - 1)
-                    {
-                        using (Pen div = new Pen(ObsidianColors.SegBorder, 1f))
-                        {
-                            g.DrawLine(div, x + w, 0, x + w, Height);
-                        }
-                    }
-                    x += w;
-                }
-
-                g.Restore(st);
-                using (Pen border = new Pen(ObsidianColors.SegBorder, 1f))
-                {
-                    g.DrawPath(border, clip);
-                }
-            }
-        }
-    }
-
-    class ObsidianTextLink : Control
-    {
-        private bool _hover;
-        private bool _active;
-        private bool _primaryTone;
-        private string _suffix = "";
-
-        public bool Active
-        {
-            get { return _active; }
-            set { _active = value; Invalidate(); }
-        }
-
-        public bool PrimaryTone
-        {
-            get { return _primaryTone; }
-            set { _primaryTone = value; Invalidate(); }
-        }
-
-        public string Suffix
-        {
-            get { return _suffix; }
-            set
-            {
-                _suffix = value ?? "";
-                UpdateAutoWidth();
-                Invalidate();
-            }
-        }
-
-        public ObsidianTextLink()
-        {
-            Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
-            DoubleBuffered = true;
-            SetStyle(
-                ControlStyles.AllPaintingInWmPaint |
-                ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.ResizeRedraw |
-                ControlStyles.SupportsTransparentBackColor |
-                ControlStyles.UserPaint,
-                true
-            );
-            BackColor = Color.Transparent;
-            Size = new Size(48, 24);
-        }
-
-        private void UpdateAutoWidth()
-        {
-            int w1 = TextRenderer.MeasureText(Text ?? "", Font, new Size(200, 24), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-            int w2 = string.IsNullOrEmpty(_suffix)
-                ? 0
-                : TextRenderer.MeasureText(_suffix, Font, new Size(100, 24), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-            Width = w1 + w2 + 8;
-        }
-
-        protected override void OnTextChanged(EventArgs e)
-        {
-            base.OnTextChanged(e);
-            UpdateAutoWidth();
-            Invalidate();
-        }
-
-        protected override void OnFontChanged(EventArgs e)
-        {
-            base.OnFontChanged(e);
-            UpdateAutoWidth();
-            Invalidate();
-        }
-
-        protected override void OnEnabledChanged(EventArgs e)
-        {
-            base.OnEnabledChanged(e);
-            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
-            Invalidate();
-        }
-
-        protected override void OnMouseEnter(EventArgs e)
-        {
-            base.OnMouseEnter(e);
-            _hover = true;
-            Invalidate();
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            _hover = false;
-            Invalidate();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-            Color fg;
-            if (!Enabled) fg = ObsidianColors.TextFaint;
-            else if (_active) fg = ObsidianColors.YellowText;
-            else if (_hover) fg = ObsidianColors.TextBright;
-            else if (_primaryTone) fg = ObsidianColors.Text;
-            else fg = ObsidianColors.TextSecondary;
-
-            int w1 = TextRenderer.MeasureText(Text ?? "", Font, new Size(200, Height), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-            Rectangle r1 = new Rectangle(2, 0, w1 + 2, Height);
-            TextRenderer.DrawText(
-                g,
-                Text ?? "",
-                Font,
-                r1,
-                fg,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix
-            );
-
-            if (!string.IsNullOrEmpty(_suffix))
-            {
-                Color sfg = _active ? ObsidianColors.YellowText : (_hover && Enabled ? ObsidianColors.TextSecondary : ObsidianColors.TextFaint);
-                Rectangle r2 = new Rectangle(2 + w1, 0, Math.Max(0, Width - w1 - 2), Height);
-                TextRenderer.DrawText(
-                    g,
-                    _suffix,
-                    Font,
-                    r2,
-                    sfg,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix
-                );
-            }
-        }
-    }
-
     public class TrayControlForm : Form
     {
         private const int DefaultServerPort = 3000;
-        private const int WinWidth = 520;
-        private const int WinHeightCollapsed = 286;
-        private const int WinHeightExpanded = 446;
         private const int MaxLogLines = 350;
         private const int WM_NCLBUTTONDOWN = 0xA1;
         private const int HTCAPTION = 0x2;
@@ -1472,42 +987,31 @@ namespace VirtualGrandMA2Tray
         private ToolStripMenuItem _menuOpenBrowser;
         private ToolStripMenuItem _menuCopyUrl;
 
-        private string _appVersion = "v1.3.1";
-        private bool _logExpanded;
-        private System.Windows.Forms.Timer _copyFlashTimer;
-
-        private ObsidianSurfacePanel _heroPanel;
-        private Color _heroDotColor = ObsidianColors.TextDim;
-        private string _heroTitle = "Stopped";
-        private string _heroSub = "Server is offline — click Start to resume";
-        private ObsidianPillButton _heroCtaBtn;
-
-        private ObsidianSurfacePanel _urlWellPanel;
-        private bool _adapterHover;
-        private bool _urlHover;
-        private string _adapterPrefix = "Auto";
-        private string _adapterModeTag = " · All LAN ▾";
-        private bool _adapterLockedHighlight;
-        private ObsidianSegmentedBar _urlActionsBar;
-
-        private ObsidianSurfacePanel _metricsStrip;
-        private string _metricMa2 = "Offline";
-        private Color _metricMa2Color = ObsidianColors.TextDim;
-        private string _metricDmx = "Offline";
-        private Color _metricDmxColor = ObsidianColors.TextDim;
-        private string _metricClients = "—";
-        private Color _metricClientsColor = ObsidianColors.TextDim;
-        private string _metricShow = "—";
-        private Color _metricShowColor = ObsidianColors.TextDim;
-
-        private ObsidianTextLink _resyncLink;
-        private ObsidianTextLink _restartLink;
-        private ObsidianTextLink _logLink;
-        private ObsidianTextLink _settingsLink;
-        private ObsidianTextLink _hideLink;
-        private ObsidianTextLink _clearLogLink;
-        private Panel _logDrawer;
+        private HubStatusPill _portBadge;
+        private HubStatusPill _serverPill;
+        private Label _serverDetailLabel;
+        private HubToggleSwitch _lanSwitch;
+        private HubStatusPill _telnetPill;
+        private Label _telnetDetailLabel;
+        private Label _showfileDetailLabel;
+        private HubStatusPill _clientsPill;
+        private Label _clientsDetailLabel;
+        private HubStatusPill _artnetPill;
+        private Label _artnetDetailLabel;
+        private Label _urlValueLabel;
+        private PictureBox _inlineQrBox;
+        private Bitmap _inlineQrBitmap;
+        private string _inlineQrUrl = "";
         private TextBox _logBox;
+        private HubButton _toggleBtn;
+        private HubButton _restartBtn;
+        private HubButton _resyncBtn;
+        private HubButton _settingsBtn;
+        private HubButton _qrBtn;
+        private HubButton _openBtn;
+        private HubButton _copyBtn;
+        private HubButton _clearBtn;
+        private HubButton _hideBtn;
         private System.Windows.Forms.Timer _pollTimer;
 
         private readonly Queue<string> _logLines = new Queue<string>();
@@ -1738,27 +1242,6 @@ namespace VirtualGrandMA2Tray
             }
         }
 
-        private string ReadEmbeddedVersion()
-        {
-            try
-            {
-                Assembly asm = Assembly.GetExecutingAssembly();
-                using (Stream s = asm.GetManifestResourceStream("Vma2Version.txt"))
-                {
-                    if (s == null) return "v1.3.1";
-                    using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
-                    {
-                        string ver = sr.ReadToEnd().Trim();
-                        return string.IsNullOrEmpty(ver) ? "v1.3.1" : ver;
-                    }
-                }
-            }
-            catch
-            {
-                return "v1.3.1";
-            }
-        }
-
         private void EnsureRuntimeAndStart()
         {
             if (File.Exists(_nodeExe) && File.Exists(_serverScript) && Directory.Exists(_distDir))
@@ -1860,48 +1343,45 @@ namespace VirtualGrandMA2Tray
 
         private void InitializeUi()
         {
-            _appVersion = ReadEmbeddedVersion();
-
             Text = "MA2 Focus Server";
             Icon = _baseIcon != null ? _baseIcon : _iconAmber;
             FormBorderStyle = FormBorderStyle.None;
-            BackColor = ObsidianColors.Bg;
-            ForeColor = ObsidianColors.Text;
+            BackColor = HubColors.Bg;
+            ForeColor = HubColors.Text;
             Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(WinWidth, WinHeightCollapsed);
-            MinimumSize = new Size(WinWidth, WinHeightCollapsed);
-            MaximumSize = new Size(WinWidth, WinHeightCollapsed);
+            ClientSize = new Size(740, 486);
+            MinimumSize = new Size(740, 486);
+            MaximumSize = new Size(740, 486);
             StartPosition = FormStartPosition.CenterScreen;
             DoubleBuffered = true;
 
-            _copyFlashTimer = new System.Windows.Forms.Timer();
-            _copyFlashTimer.Interval = 1200;
-            _copyFlashTimer.Tick += delegate
-            {
-                _copyFlashTimer.Stop();
-                if (_urlActionsBar != null) _urlActionsBar.CopyFlash = false;
-            };
-
             Paint += delegate(object s, PaintEventArgs e)
             {
-                using (Pen borderPen = new Pen(ObsidianColors.OuterBorder, 1))
+                using (Pen borderPen = new Pen(HubColors.Border, 1))
                 {
                     e.Graphics.DrawRectangle(borderPen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
                 }
             };
 
-            // ── Minimal Obsidian Title Bar (36px) ────────────────────────────
+            // ── Custom Titlebar (matches MA2 Hub shell-app) ──────────────────
             Panel titleBar = new Panel();
             titleBar.Location = new Point(1, 1);
-            titleBar.Size = new Size(WinWidth - 2, 36);
-            titleBar.BackColor = ObsidianColors.Bg;
+            titleBar.Size = new Size(738, 34);
+            titleBar.BackColor = HubColors.TitleBar;
+            titleBar.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen line = new Pen(HubColors.Divider, 1))
+                {
+                    e.Graphics.DrawLine(line, 0, titleBar.Height - 1, titleBar.Width, titleBar.Height - 1);
+                }
+            };
             AttachWindowDrag(titleBar);
             Controls.Add(titleBar);
 
             PictureBox miniIcon = new PictureBox();
-            miniIcon.Location = new Point(16, 10);
-            miniIcon.Size = new Size(16, 16);
+            miniIcon.Location = new Point(12, 8);
+            miniIcon.Size = new Size(18, 18);
             miniIcon.SizeMode = PictureBoxSizeMode.Zoom;
             miniIcon.BackColor = Color.Transparent;
             if (_brandBitmap != null) miniIcon.Image = _brandBitmap;
@@ -1910,389 +1390,435 @@ namespace VirtualGrandMA2Tray
 
             Label winTitle = new Label();
             winTitle.Text = "MA2 Focus Server";
-            winTitle.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-            winTitle.ForeColor = ObsidianColors.Text;
-            winTitle.Location = new Point(38, 10);
+            winTitle.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            winTitle.ForeColor = HubColors.TextMuted;
+            winTitle.Location = new Point(36, 9);
             winTitle.AutoSize = true;
             winTitle.BackColor = Color.Transparent;
             AttachWindowDrag(winTitle);
             titleBar.Controls.Add(winTitle);
 
-            Label verLabel = new Label();
-            verLabel.Text = _appVersion;
-            verLabel.Font = new Font("Consolas", 7.5F, FontStyle.Regular);
-            verLabel.ForeColor = ObsidianColors.TextFaint;
-            verLabel.Location = new Point(winTitle.Left + winTitle.PreferredWidth + 6, 11);
-            verLabel.AutoSize = true;
-            verLabel.BackColor = Color.Transparent;
-            AttachWindowDrag(verLabel);
-            titleBar.Controls.Add(verLabel);
-
             HubTitleButton btnMin = new HubTitleButton();
-            btnMin.Location = new Point(WinWidth - 78, 0);
-            btnMin.Size = new Size(38, 34);
+            btnMin.Location = new Point(658, 0);
+            btnMin.Size = new Size(40, 33);
             btnMin.IsCloseButton = false;
             btnMin.Click += delegate { HideToTray(); };
             titleBar.Controls.Add(btnMin);
 
             HubTitleButton btnClose = new HubTitleButton();
-            btnClose.Location = new Point(WinWidth - 40, 0);
-            btnClose.Size = new Size(38, 34);
+            btnClose.Location = new Point(698, 0);
+            btnClose.Size = new Size(40, 33);
             btnClose.IsCloseButton = true;
             btnClose.Click += delegate { HideToTray(); };
             titleBar.Controls.Add(btnClose);
 
-            // ── Hero Status Header ───────────────────────────────────────────
-            _heroPanel = new ObsidianSurfacePanel();
-            _heroPanel.Location = new Point(1, 37);
-            _heroPanel.Size = new Size(WinWidth - 2, 74);
-            _heroPanel.BackColor = ObsidianColors.Bg;
-            _heroPanel.Paint += delegate(object s, PaintEventArgs e)
+            // ── Hero Brand Header (matches MA2 Hub home-app) ─────────────────
+            Panel heroLogoPanel = new Panel();
+            heroLogoPanel.Location = new Point(16, 48);
+            heroLogoPanel.Size = new Size(50, 50);
+            heroLogoPanel.BackColor = Color.Transparent;
+            heroLogoPanel.Paint += delegate(object s, PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-                // Soft glowing 10px status dot
-                int dotCx = 29;
-                int dotCy = 26;
-                if (_heroDotColor != ObsidianColors.TextDim)
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                using (GraphicsPath gp = new GraphicsPath())
                 {
-                    using (GraphicsPath halo = new GraphicsPath())
+                    gp.AddEllipse(2, 2, 46, 46);
+                    using (PathGradientBrush pgb = new PathGradientBrush(gp))
                     {
-                        halo.AddEllipse(dotCx - 12, dotCy - 12, 24, 24);
-                        using (PathGradientBrush pgb = new PathGradientBrush(halo))
-                        {
-                            pgb.CenterColor = HubDraw.WithAlpha(_heroDotColor, 105);
-                            pgb.SurroundColors = new Color[] { Color.Transparent };
-                            g.FillPath(pgb, halo);
-                        }
+                        pgb.CenterColor = HubDraw.WithAlpha(HubColors.Accent, 48);
+                        pgb.SurroundColors = new Color[] { Color.Transparent };
+                        g.FillPath(pgb, gp);
                     }
                 }
-                using (SolidBrush db = new SolidBrush(_heroDotColor))
+                if (_brandBitmap != null)
                 {
-                    g.FillEllipse(db, dotCx - 5, dotCy - 5, 10, 10);
+                    g.DrawImage(_brandBitmap, new Rectangle(5, 5, 40, 40));
                 }
-
-                int ctaLeft = _heroCtaBtn != null ? _heroCtaBtn.Left : (WinWidth - 130);
-                int textMaxW = Math.Max(120, ctaLeft - 44 - 16);
-
-                using (Font titleFont = new Font("Segoe UI", 18.5F, FontStyle.Bold))
+                else
                 {
-                    Rectangle titleRect = new Rectangle(43, 8, textMaxW, 34);
-                    TextRenderer.DrawText(
-                        g,
-                        _heroTitle,
-                        titleFont,
-                        titleRect,
-                        ObsidianColors.TextBright,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
-                    );
-                }
-
-                using (Font subFont = new Font("Consolas", 8.25F, FontStyle.Regular))
-                {
-                    Rectangle subRect = new Rectangle(44, 42, textMaxW, 20);
-                    TextRenderer.DrawText(
-                        g,
-                        _heroSub,
-                        subFont,
-                        subRect,
-                        ObsidianColors.TextSecondary,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
-                    );
-                }
-            };
-            AttachWindowDrag(_heroPanel);
-            Controls.Add(_heroPanel);
-
-            _heroCtaBtn = new ObsidianPillButton();
-            _heroCtaBtn.Text = "Start Server";
-            _heroCtaBtn.IsPrimary = true;
-            _heroCtaBtn.Size = new Size(112, 34);
-            _heroCtaBtn.Location = new Point(WinWidth - 2 - 24 - 112, 20);
-            _heroCtaBtn.Click += delegate
-            {
-                if (_serverRunning) StopServer();
-                else EnsureRuntimeAndStart();
-            };
-            _heroPanel.Controls.Add(_heroCtaBtn);
-
-            // ── Single Clean URL Well ────────────────────────────────────────
-            _urlWellPanel = new ObsidianSurfacePanel();
-            _urlWellPanel.Location = new Point(24, 118);
-            _urlWellPanel.Size = new Size(WinWidth - 48, 56);
-            _urlWellPanel.BackColor = ObsidianColors.Bg;
-            _urlWellPanel.Paint += delegate(object s, PaintEventArgs e)
-            {
-                Graphics g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-                Rectangle box = new Rectangle(0, 0, _urlWellPanel.Width - 1, _urlWellPanel.Height - 1);
-                using (GraphicsPath path = HubDraw.RoundedRect(box, 8))
-                {
-                    using (SolidBrush bg = new SolidBrush(ObsidianColors.WellBg))
+                    using (GraphicsPath box = HubDraw.RoundedRect(new Rectangle(6, 6, 38, 38), 10))
+                    using (SolidBrush bg = new SolidBrush(HubColors.Surface))
+                    using (Pen pen = new Pen(HubColors.Accent, 1.5f))
                     {
-                        g.FillPath(bg, path);
+                        g.FillPath(bg, box);
+                        g.DrawPath(pen, box);
                     }
-                    using (Pen pen = new Pen(ObsidianColors.WellBorder, 1f))
+                    using (Font f = new Font("Segoe UI", 10F, FontStyle.Bold))
+                    using (SolidBrush tb = new SolidBrush(HubColors.Accent))
                     {
-                        g.DrawPath(pen, path);
-                    }
-                }
-
-                int leftMaxW = Math.Max(120, _urlActionsBar.Left - 24);
-                using (Font metaFont = new Font("Segoe UI", 7.75F, FontStyle.Regular))
-                {
-                    string prefix = _adapterPrefix ?? "";
-                    int pw = TextRenderer.MeasureText(prefix, metaFont, new Size(leftMaxW, 16), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-                    Color prefixColor = _adapterHover ? ObsidianColors.Text : ObsidianColors.TextDim;
-                    TextRenderer.DrawText(
-                        g,
-                        prefix,
-                        metaFont,
-                        new Rectangle(14, 10, Math.Min(pw + 2, leftMaxW), 16),
-                        prefixColor,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
-                    );
-
-                    int tagX = 14 + Math.Min(pw, leftMaxW);
-                    int tagMaxW = Math.Max(0, leftMaxW - Math.Min(pw, leftMaxW));
-                    if (tagMaxW > 10)
-                    {
-                        Color tagColor = _adapterLockedHighlight
-                            ? (_adapterHover ? ObsidianColors.YellowHover : Color.FromArgb(234, 198, 52))
-                            : (_adapterHover ? ObsidianColors.Text : ObsidianColors.TextSecondary);
-                        TextRenderer.DrawText(
-                            g,
-                            _adapterModeTag,
-                            metaFont,
-                            new Rectangle(tagX, 10, tagMaxW, 16),
-                            tagColor,
-                            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
-                        );
-                    }
-                }
-
-                using (Font urlFont = new Font("Consolas", 10.5F, FontStyle.Bold))
-                {
-                    Color urlColor = !_serverRunning
-                        ? ObsidianColors.TextDim
-                        : (_urlHover ? ObsidianColors.TextBright : ObsidianColors.Text);
-                    TextRenderer.DrawText(
-                        g,
-                        _primaryLanUrl,
-                        urlFont,
-                        new Rectangle(14, 27, leftMaxW, 22),
-                        urlColor,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
-                    );
-                }
-            };
-            _urlWellPanel.MouseMove += delegate(object s, MouseEventArgs e)
-            {
-                bool overLeft = e.X < _urlActionsBar.Left - 6;
-                bool overMeta = overLeft && e.Y < 26;
-                bool overUrl = overLeft && e.Y >= 26;
-                if (overMeta != _adapterHover || overUrl != _urlHover)
-                {
-                    _adapterHover = overMeta;
-                    _urlHover = overUrl;
-                    _urlWellPanel.Cursor = overLeft ? Cursors.Hand : Cursors.Default;
-                    _urlWellPanel.Invalidate();
-                }
-            };
-            _urlWellPanel.MouseLeave += delegate
-            {
-                if (_adapterHover || _urlHover)
-                {
-                    _adapterHover = false;
-                    _urlHover = false;
-                    _urlWellPanel.Invalidate();
-                }
-            };
-            _urlWellPanel.MouseClick += delegate(object s, MouseEventArgs e)
-            {
-                if (e.Button != MouseButtons.Left || e.X >= _urlActionsBar.Left - 6) return;
-                if (e.Y < 26) ShowAdapterPickerMenu(_urlWellPanel);
-                else CopyPrimaryUrl();
-            };
-            Controls.Add(_urlWellPanel);
-
-            _urlActionsBar = new ObsidianSegmentedBar();
-            _urlActionsBar.Location = new Point(_urlWellPanel.Width - 13 - _urlActionsBar.Width, 13);
-            _urlActionsBar.CopyClicked += delegate { CopyPrimaryUrl(); };
-            _urlActionsBar.QrClicked += delegate { ShowQrDialog(); };
-            _urlActionsBar.OpenClicked += delegate { OpenBrowser(); };
-            _urlWellPanel.Controls.Add(_urlActionsBar);
-
-            // ── 4-Column Hairline Metrics Strip ──────────────────────────────
-            _metricsStrip = new ObsidianSurfacePanel();
-            _metricsStrip.Location = new Point(1, 189);
-            _metricsStrip.Size = new Size(WinWidth - 2, 56);
-            _metricsStrip.BackColor = ObsidianColors.MetricsBg;
-            _metricsStrip.Paint += delegate(object s, PaintEventArgs e)
-            {
-                Graphics g = e.Graphics;
-                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-                int w = _metricsStrip.Width;
-                int h = _metricsStrip.Height;
-                using (Pen div = new Pen(ObsidianColors.Divider, 1f))
-                {
-                    g.DrawLine(div, 0, 0, w, 0);
-                    g.DrawLine(div, 0, h - 1, w, h - 1);
-                    for (int i = 1; i < 4; i++)
-                    {
-                        int x = (w * i) / 4;
-                        g.DrawLine(div, x, 0, x, h - 1);
-                    }
-                }
-
-                string[] labels = new string[] { "grandMA2", "Art-Net", "Clients", "Show" };
-                string[] values = new string[] { _metricMa2, _metricDmx, _metricClients, _metricShow };
-                Color[] colors = new Color[] { _metricMa2Color, _metricDmxColor, _metricClientsColor, _metricShowColor };
-
-                using (Font lblFont = new Font("Segoe UI", 7.5F, FontStyle.Regular))
-                using (Font valFont = new Font("Consolas", 8.5F, FontStyle.Bold))
-                {
-                    for (int i = 0; i < 4; i++)
-                    {
-                        int colX = (w * i) / 4;
-                        int colW = ((w * (i + 1)) / 4) - colX;
-                        TextRenderer.DrawText(
-                            g,
-                            labels[i],
-                            lblFont,
-                            new Rectangle(colX + 4, 11, colW - 8, 16),
-                            ObsidianColors.TextDim,
-                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix
-                        );
-                        TextRenderer.DrawText(
-                            g,
-                            values[i],
-                            valFont,
-                            new Rectangle(colX + 4, 28, colW - 8, 18),
-                            colors[i],
-                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
-                        );
+                        StringFormat sf = new StringFormat();
+                        sf.Alignment = StringAlignment.Center;
+                        sf.LineAlignment = StringAlignment.Center;
+                        g.DrawString("MA2", f, tb, new RectangleF(6, 6, 38, 38), sf);
                     }
                 }
             };
-            Controls.Add(_metricsStrip);
+            Controls.Add(heroLogoPanel);
 
-            // ── Quiet Footer Text-Link Bar ───────────────────────────────────
-            Panel footerBar = new Panel();
-            footerBar.Location = new Point(1, 245);
-            footerBar.Size = new Size(WinWidth - 2, 40);
-            footerBar.BackColor = ObsidianColors.Bg;
-            Controls.Add(footerBar);
+            Label brandMa2 = new Label();
+            brandMa2.Text = "MA2";
+            brandMa2.Font = new Font("Segoe UI", 17.5F, FontStyle.Bold);
+            brandMa2.ForeColor = HubColors.TextBright;
+            brandMa2.Location = new Point(70, 49);
+            brandMa2.AutoSize = true;
+            Controls.Add(brandMa2);
 
-            _resyncLink = new ObsidianTextLink();
-            _resyncLink.Text = "Re-sync";
-            _resyncLink.PrimaryTone = true;
-            _resyncLink.Location = new Point(22, 8);
-            _resyncLink.Height = 24;
-            _resyncLink.Enabled = false;
-            _resyncLink.Click += delegate { TriggerForceSync(); };
-            footerBar.Controls.Add(_resyncLink);
+            Label brandSub = new Label();
+            brandSub.Text = "Focus Server";
+            brandSub.Font = new Font("Segoe UI", 17.5F, FontStyle.Bold);
+            brandSub.ForeColor = HubColors.Accent;
+            brandSub.Location = new Point(brandMa2.Left + brandMa2.PreferredWidth - 6, 49);
+            brandSub.AutoSize = true;
+            Controls.Add(brandSub);
 
-            _restartLink = new ObsidianTextLink();
-            _restartLink.Text = "Restart";
-            _restartLink.Location = new Point(_resyncLink.Right + 16, 8);
-            _restartLink.Height = 24;
-            _restartLink.Click += delegate { RestartServer(); };
-            footerBar.Controls.Add(_restartLink);
+            Label tagline = new Label();
+            tagline.Text = "FOH Remote Server · Auto-sync & Art-Net for grandMA2 onPC";
+            tagline.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            tagline.ForeColor = HubColors.TextMuted;
+            tagline.Location = new Point(73, 81);
+            tagline.AutoSize = true;
+            Controls.Add(tagline);
 
-            _logLink = new ObsidianTextLink();
-            _logLink.Text = "Log";
-            _logLink.Suffix = " (0)";
-            _logLink.Location = new Point(_restartLink.Right + 16, 8);
-            _logLink.Height = 24;
-            _logLink.Click += delegate { ToggleLogDrawer(); };
-            footerBar.Controls.Add(_logLink);
+            _portBadge = new HubStatusPill();
+            _portBadge.Text = "PORT " + _serverPort;
+            _portBadge.ShowDot = false;
+            _portBadge.AccentColor = HubColors.TextMuted;
+            _portBadge.Location = new Point(548, 56);
+            _portBadge.Size = new Size(86, 26);
+            Controls.Add(_portBadge);
 
-            _hideLink = new ObsidianTextLink();
-            _hideLink.Text = "Hide";
-            _hideLink.Height = 24;
-            _hideLink.Location = new Point(footerBar.Width - 22 - _hideLink.Width, 8);
-            _hideLink.Click += delegate { HideToTray(); };
-            footerBar.Controls.Add(_hideLink);
+            _settingsBtn = new HubButton();
+            _settingsBtn.Text = "Settings";
+            _settingsBtn.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            _settingsBtn.CornerRadius = 6;
+            _settingsBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _settingsBtn.Location = new Point(642, 56);
+            _settingsBtn.Size = new Size(78, 26);
+            _settingsBtn.Click += delegate { ShowSettingsDialog(); };
+            Controls.Add(_settingsBtn);
 
-            _settingsLink = new ObsidianTextLink();
-            _settingsLink.Text = "Settings";
-            _settingsLink.Height = 24;
-            _settingsLink.Location = new Point(_hideLink.Left - 16 - _settingsLink.Width, 8);
-            _settingsLink.Click += delegate { ShowSettingsDialog(); };
-            footerBar.Controls.Add(_settingsLink);
+            // ── Left Column: REMOTE ACCESS (Always-visible QR + URL) ─────────
+            HubSectionHeader accessHeader = new HubSectionHeader();
+            accessHeader.Text = "REMOTE ACCESS";
+            accessHeader.Location = new Point(20, 108);
+            accessHeader.Size = new Size(254, 18);
+            Controls.Add(accessHeader);
 
-            // ── Collapsible Inline Log Drawer ────────────────────────────────
-            _logDrawer = new Panel();
-            _logDrawer.Location = new Point(1, 285);
-            _logDrawer.Size = new Size(WinWidth - 2, WinHeightExpanded - WinHeightCollapsed);
-            _logDrawer.BackColor = ObsidianColors.LogBg;
-            _logDrawer.Visible = false;
-            _logDrawer.Paint += delegate(object s, PaintEventArgs e)
+            RoundedCardPanel accessCard = new RoundedCardPanel();
+            accessCard.Location = new Point(20, 130);
+            accessCard.Size = new Size(254, 300);
+            Controls.Add(accessCard);
+
+            RoundedCardPanel qrFrame = new RoundedCardPanel();
+            qrFrame.CornerRadius = 10;
+            qrFrame.FillColor = Color.White;
+            qrFrame.BorderColor = HubColors.Border;
+            qrFrame.Location = new Point(37, 16);
+            qrFrame.Size = new Size(180, 180);
+            qrFrame.Cursor = Cursors.Hand;
+            qrFrame.Click += delegate { ShowQrDialog(); };
+            accessCard.Controls.Add(qrFrame);
+
+            _inlineQrBox = new PictureBox();
+            _inlineQrBox.SizeMode = PictureBoxSizeMode.Zoom;
+            _inlineQrBox.BackColor = Color.White;
+            _inlineQrBox.Location = new Point(6, 6);
+            _inlineQrBox.Size = new Size(168, 168);
+            _inlineQrBox.Cursor = Cursors.Hand;
+            _inlineQrBox.Click += delegate { ShowQrDialog(); };
+            qrFrame.Controls.Add(_inlineQrBox);
+
+            RoundedCardPanel urlWell = new RoundedCardPanel();
+            urlWell.CornerRadius = 8;
+            urlWell.FillColor = HubColors.InputBg;
+            urlWell.BorderColor = Color.FromArgb(62, 62, 66);
+            urlWell.Location = new Point(14, 208);
+            urlWell.Size = new Size(226, 36);
+            accessCard.Controls.Add(urlWell);
+
+            _urlValueLabel = new Label();
+            _urlValueLabel.Text = _primaryLanUrl;
+            _urlValueLabel.Font = new Font("Consolas", 9.25F, FontStyle.Bold);
+            _urlValueLabel.ForeColor = HubColors.AccentSoftText;
+            _urlValueLabel.Location = new Point(10, 9);
+            _urlValueLabel.Size = new Size(182, 19);
+            _urlValueLabel.Cursor = Cursors.Hand;
+            _urlValueLabel.AutoEllipsis = true;
+            _urlValueLabel.Click += delegate { CopyPrimaryUrl(); };
+            urlWell.Controls.Add(_urlValueLabel);
+
+            Label adapterDropBtn = new Label();
+            adapterDropBtn.Text = "▾";
+            adapterDropBtn.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            adapterDropBtn.ForeColor = HubColors.TextMuted;
+            adapterDropBtn.TextAlign = ContentAlignment.MiddleCenter;
+            adapterDropBtn.Location = new Point(194, 4);
+            adapterDropBtn.Size = new Size(26, 28);
+            adapterDropBtn.Cursor = Cursors.Hand;
+            adapterDropBtn.Click += delegate { ShowAdapterPickerMenu(urlWell); };
+            urlWell.Controls.Add(adapterDropBtn);
+
+            _qrBtn = new HubButton();
+            _qrBtn.Text = "Enlarge";
+            _qrBtn.Visible = false;
+            _qrBtn.Click += delegate { ShowQrDialog(); };
+
+            _copyBtn = new HubButton();
+            _copyBtn.Text = "Copy URL";
+            _copyBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _copyBtn.Location = new Point(14, 254);
+            _copyBtn.Size = new Size(109, 34);
+            _copyBtn.Click += delegate { CopyPrimaryUrl(); };
+            accessCard.Controls.Add(_copyBtn);
+
+            _openBtn = new HubButton();
+            _openBtn.Text = "Open Web";
+            _openBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
+            _openBtn.Location = new Point(131, 254);
+            _openBtn.Size = new Size(109, 34);
+            _openBtn.Click += delegate { OpenBrowser(); };
+            accessCard.Controls.Add(_openBtn);
+
+            // ── Right Column: STATUS (2×2 Grid) + Spacious LIVE LOG ──────────
+            HubSectionHeader connHeader = new HubSectionHeader();
+            connHeader.Text = "STATUS";
+            connHeader.Location = new Point(288, 108);
+            connHeader.Size = new Size(432, 18);
+            Controls.Add(connHeader);
+
+            // Card 1: Web Server (HTTP host side)
+            RoundedCardPanel serverCard = new RoundedCardPanel();
+            serverCard.Location = new Point(288, 130);
+            serverCard.Size = new Size(210, 82);
+            Controls.Add(serverCard);
+
+            Label serverCardTitle = new Label();
+            serverCardTitle.Text = "Web Server";
+            serverCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            serverCardTitle.ForeColor = HubColors.TextBright;
+            serverCardTitle.Location = new Point(12, 11);
+            serverCardTitle.AutoSize = true;
+            serverCard.Controls.Add(serverCardTitle);
+
+            _serverPill = new HubStatusPill();
+            _serverPill.Text = "STOPPED";
+            _serverPill.AccentColor = HubColors.Danger;
+            _serverPill.Location = new Point(120, 10);
+            _serverPill.Size = new Size(78, 22);
+            serverCard.Controls.Add(_serverPill);
+
+            _serverDetailLabel = new Label();
+            _serverDetailLabel.Text = "LAN · 0.0.0.0:3000";
+            _serverDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _serverDetailLabel.ForeColor = HubColors.TextMuted;
+            _serverDetailLabel.Location = new Point(12, 47);
+            _serverDetailLabel.Size = new Size(112, 18);
+            _serverDetailLabel.AutoEllipsis = true;
+            serverCard.Controls.Add(_serverDetailLabel);
+
+            _lanSwitch = new HubToggleSwitch();
+            _lanSwitch.Text = "LAN";
+            _lanSwitch.Checked = _lanMode;
+            _lanSwitch.Location = new Point(126, 43);
+            _lanSwitch.Size = new Size(72, 26);
+            _lanSwitch.CheckedChanged += delegate
             {
-                using (Pen div = new Pen(ObsidianColors.Divider, 1f))
-                {
-                    e.Graphics.DrawLine(div, 0, 0, _logDrawer.Width, 0);
-                }
+                _lanMode = _lanSwitch.Checked;
+                SaveConfig();
+                RefreshPrimaryUrl();
+                UpdateServerDetailText();
+                AppendLog("[CONFIG] Bind mode set to " + (_lanMode ? ("Network (" + GetEffectiveBindHost() + ")") : "Local (127.0.0.1)") + ". Click Restart to apply.");
             };
-            Controls.Add(_logDrawer);
+            serverCard.Controls.Add(_lanSwitch);
 
-            Label logHdr = new Label();
-            logHdr.Text = "LIVE LOG";
-            logHdr.Font = new Font("Segoe UI", 7F, FontStyle.Bold);
-            logHdr.ForeColor = ObsidianColors.TextFaint;
-            logHdr.Location = new Point(22, 9);
-            logHdr.AutoSize = true;
-            logHdr.BackColor = Color.Transparent;
-            _logDrawer.Controls.Add(logHdr);
+            // Card 2: grandMA2 Telnet (console link + active showfile summary)
+            RoundedCardPanel telnetCard = new RoundedCardPanel();
+            telnetCard.Location = new Point(510, 130);
+            telnetCard.Size = new Size(210, 82);
+            Controls.Add(telnetCard);
 
-            _clearLogLink = new ObsidianTextLink();
-            _clearLogLink.Text = "Clear";
-            _clearLogLink.Font = new Font("Segoe UI", 7.5F, FontStyle.Regular);
-            _clearLogLink.Height = 20;
-            _clearLogLink.Location = new Point(_logDrawer.Width - 22 - _clearLogLink.Width, 6);
-            _clearLogLink.Click += delegate
+            Label telnetCardTitle = new Label();
+            telnetCardTitle.Text = "grandMA2";
+            telnetCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            telnetCardTitle.ForeColor = HubColors.TextBright;
+            telnetCardTitle.Location = new Point(12, 11);
+            telnetCardTitle.AutoSize = true;
+            telnetCard.Controls.Add(telnetCardTitle);
+
+            _telnetPill = new HubStatusPill();
+            _telnetPill.Text = "OFFLINE";
+            _telnetPill.AccentColor = HubColors.Danger;
+            _telnetPill.Location = new Point(106, 10);
+            _telnetPill.Size = new Size(92, 22);
+            telnetCard.Controls.Add(_telnetPill);
+
+            _telnetDetailLabel = new Label();
+            _telnetDetailLabel.Text = "Server stopped";
+            _telnetDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _telnetDetailLabel.ForeColor = HubColors.TextMuted;
+            _telnetDetailLabel.Location = new Point(12, 39);
+            _telnetDetailLabel.Size = new Size(186, 17);
+            _telnetDetailLabel.AutoEllipsis = true;
+            telnetCard.Controls.Add(_telnetDetailLabel);
+
+            _showfileDetailLabel = new Label();
+            _showfileDetailLabel.Text = "Showfile: —";
+            _showfileDetailLabel.Font = new Font("Consolas", 7.5F, FontStyle.Regular);
+            _showfileDetailLabel.ForeColor = HubColors.TextDim;
+            _showfileDetailLabel.Location = new Point(12, 57);
+            _showfileDetailLabel.Size = new Size(186, 17);
+            _showfileDetailLabel.AutoEllipsis = true;
+            telnetCard.Controls.Add(_showfileDetailLabel);
+
+            // Card 3: Active Clients
+            RoundedCardPanel clientsCard = new RoundedCardPanel();
+            clientsCard.Location = new Point(288, 222);
+            clientsCard.Size = new Size(210, 62);
+            Controls.Add(clientsCard);
+
+            Label clientsCardTitle = new Label();
+            clientsCardTitle.Text = "Clients";
+            clientsCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            clientsCardTitle.ForeColor = HubColors.TextBright;
+            clientsCardTitle.Location = new Point(12, 10);
+            clientsCardTitle.AutoSize = true;
+            clientsCard.Controls.Add(clientsCardTitle);
+
+            _clientsPill = new HubStatusPill();
+            _clientsPill.Text = "0 IDLE";
+            _clientsPill.AccentColor = HubColors.TextMuted;
+            _clientsPill.Location = new Point(120, 9);
+            _clientsPill.Size = new Size(78, 22);
+            clientsCard.Controls.Add(_clientsPill);
+
+            _clientsDetailLabel = new Label();
+            _clientsDetailLabel.Text = "No remote sessions";
+            _clientsDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _clientsDetailLabel.ForeColor = HubColors.TextMuted;
+            _clientsDetailLabel.Location = new Point(12, 37);
+            _clientsDetailLabel.Size = new Size(186, 17);
+            _clientsDetailLabel.AutoEllipsis = true;
+            clientsCard.Controls.Add(_clientsDetailLabel);
+
+            // Card 4: Art-Net DMX Listener
+            RoundedCardPanel artnetCard = new RoundedCardPanel();
+            artnetCard.Location = new Point(510, 222);
+            artnetCard.Size = new Size(210, 62);
+            Controls.Add(artnetCard);
+
+            Label artnetCardTitle = new Label();
+            artnetCardTitle.Text = "Art-Net";
+            artnetCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            artnetCardTitle.ForeColor = HubColors.TextBright;
+            artnetCardTitle.Location = new Point(12, 10);
+            artnetCardTitle.AutoSize = true;
+            artnetCard.Controls.Add(artnetCardTitle);
+
+            _artnetPill = new HubStatusPill();
+            _artnetPill.Text = "OFFLINE";
+            _artnetPill.AccentColor = HubColors.Danger;
+            _artnetPill.Location = new Point(106, 9);
+            _artnetPill.Size = new Size(92, 22);
+            artnetCard.Controls.Add(_artnetPill);
+
+            _artnetDetailLabel = new Label();
+            _artnetDetailLabel.Text = "UDP 6454 · Stopped";
+            _artnetDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _artnetDetailLabel.ForeColor = HubColors.TextMuted;
+            _artnetDetailLabel.Location = new Point(12, 37);
+            _artnetDetailLabel.Size = new Size(186, 17);
+            _artnetDetailLabel.AutoEllipsis = true;
+            artnetCard.Controls.Add(_artnetDetailLabel);
+
+            // ── Section: LIVE LOG (spacious right panel) ─────────────────────
+            HubSectionHeader logHeader = new HubSectionHeader();
+            logHeader.Text = "LIVE LOG";
+            logHeader.Location = new Point(288, 296);
+            logHeader.Size = new Size(364, 18);
+            Controls.Add(logHeader);
+
+            _clearBtn = new HubButton();
+            _clearBtn.Text = "Clear";
+            _clearBtn.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            _clearBtn.CornerRadius = 6;
+            _clearBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _clearBtn.Location = new Point(660, 293);
+            _clearBtn.Size = new Size(60, 22);
+            _clearBtn.Click += delegate
             {
                 _logLines.Clear();
-                if (_logBox != null) _logBox.Clear();
-                if (_logLink != null) _logLink.Suffix = " (0)";
+                _logBox.Clear();
             };
-            _logDrawer.Controls.Add(_clearLogLink);
+            Controls.Add(_clearBtn);
+
+            RoundedCardPanel logCard = new RoundedCardPanel();
+            logCard.CornerRadius = 10;
+            logCard.FillColor = HubColors.InputBg;
+            logCard.BorderColor = HubColors.Border;
+            logCard.Location = new Point(288, 318);
+            logCard.Size = new Size(432, 112);
+            Controls.Add(logCard);
 
             _logBox = new TextBox();
             _logBox.Multiline = true;
             _logBox.ReadOnly = true;
             _logBox.ScrollBars = ScrollBars.Vertical;
-            _logBox.BackColor = ObsidianColors.LogBg;
+            _logBox.BackColor = HubColors.InputBg;
             _logBox.ForeColor = Color.FromArgb(212, 212, 216);
-            _logBox.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _logBox.Font = new Font("Consolas", 8F, FontStyle.Regular);
             _logBox.BorderStyle = BorderStyle.None;
-            _logBox.Location = new Point(22, 29);
-            _logBox.Size = new Size(_logDrawer.Width - 40, _logDrawer.Height - 40);
+            _logBox.Location = new Point(10, 8);
+            _logBox.Size = new Size(412, 96);
             _logBox.HandleCreated += ApplyDarkScrollbar;
-            _logDrawer.Controls.Add(_logBox);
-        }
+            logCard.Controls.Add(_logBox);
 
-        private void ToggleLogDrawer()
-        {
-            _logExpanded = !_logExpanded;
-            int targetH = _logExpanded ? WinHeightExpanded : WinHeightCollapsed;
-            _logDrawer.Visible = _logExpanded;
-            MinimumSize = new Size(WinWidth, targetH);
-            MaximumSize = new Size(WinWidth, targetH);
-            ClientSize = new Size(WinWidth, targetH);
-            if (_logLink != null) _logLink.Active = _logExpanded;
-            if (_logExpanded && _logBox != null)
+            // ── Footer Action Bar ────────────────────────────────────────────
+            _toggleBtn = new HubButton();
+            _toggleBtn.Text = "Start Server";
+            _toggleBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
+            _toggleBtn.Location = new Point(20, 442);
+            _toggleBtn.Size = new Size(116, 32);
+            _toggleBtn.Click += delegate
             {
-                _logBox.SelectionStart = _logBox.TextLength;
-                _logBox.ScrollToCaret();
-            }
-            Invalidate();
+                if (_serverRunning) StopServer();
+                else EnsureRuntimeAndStart();
+            };
+            Controls.Add(_toggleBtn);
+
+            _restartBtn = new HubButton();
+            _restartBtn.Text = "Restart";
+            _restartBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _restartBtn.Location = new Point(144, 442);
+            _restartBtn.Size = new Size(88, 32);
+            _restartBtn.Click += delegate { RestartServer(); };
+            Controls.Add(_restartBtn);
+
+            _resyncBtn = new HubButton();
+            _resyncBtn.Text = "Re-sync";
+            _resyncBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _resyncBtn.Location = new Point(240, 442);
+            _resyncBtn.Size = new Size(88, 32);
+            _resyncBtn.Click += delegate { TriggerForceSync(); };
+            Controls.Add(_resyncBtn);
+
+            _hideBtn = new HubButton();
+            _hideBtn.Text = "Hide to Tray";
+            _hideBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+            _hideBtn.Location = new Point(336, 442);
+            _hideBtn.Size = new Size(106, 32);
+            _hideBtn.Click += delegate { HideToTray(); };
+            Controls.Add(_hideBtn);
+
+            Label footerCopy = new Label();
+            footerCopy.Text = "© 2026 zokuse";
+            footerCopy.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
+            footerCopy.ForeColor = HubColors.FooterDim;
+            footerCopy.Location = new Point(580, 450);
+            footerCopy.Size = new Size(140, 18);
+            footerCopy.TextAlign = ContentAlignment.MiddleRight;
+            Controls.Add(footerCopy);
         }
 
         private string GetEffectiveBindHost()
@@ -2321,47 +1847,16 @@ namespace VirtualGrandMA2Tray
 
         private void UpdateServerDetailText()
         {
-            List<AdapterOption> adapters = GetActiveIpv4Adapters();
-            string selectedName = "LAN";
-            if (!_lanMode)
+            if (_portBadge != null)
             {
-                _adapterPrefix = "Localhost";
-                _adapterModeTag = " · Local Only ▾";
-                _adapterLockedHighlight = false;
+                _portBadge.Text = "PORT " + _serverPort;
             }
-            else
+            if (_serverDetailLabel != null)
             {
-                string activeIp = "";
-                if (!string.IsNullOrEmpty(_selectedAdapterIp))
-                {
-                    foreach (AdapterOption opt in adapters)
-                    {
-                        if (opt.Ip == _selectedAdapterIp)
-                        {
-                            activeIp = opt.Ip;
-                            selectedName = opt.InterfaceName;
-                            break;
-                        }
-                    }
-                }
-                if (string.IsNullOrEmpty(activeIp) && adapters.Count > 0)
-                {
-                    activeIp = adapters[0].Ip;
-                    selectedName = adapters[0].InterfaceName;
-                }
-                _adapterPrefix = selectedName;
-                if (_bindAdapterOnly && !string.IsNullOrEmpty(activeIp))
-                {
-                    _adapterModeTag = " · Locked ▾";
-                    _adapterLockedHighlight = true;
-                }
-                else
-                {
-                    _adapterModeTag = " · All LAN ▾";
-                    _adapterLockedHighlight = false;
-                }
+                string bindHost = GetEffectiveBindHost();
+                string modeTag = !_lanMode ? "Local" : (_bindAdapterOnly && bindHost != "0.0.0.0" ? "Locked" : "LAN");
+                _serverDetailLabel.Text = string.Format("{0} · {1}:{2}", modeTag, bindHost, _serverPort);
             }
-            if (_urlWellPanel != null) _urlWellPanel.Invalidate();
         }
 
         private void InitializeTray()
@@ -2649,6 +2144,11 @@ namespace VirtualGrandMA2Tray
 
         private void ShowAdapterPickerMenu(Control anchor)
         {
+            if (!_lanMode)
+            {
+                AppendLog("[INFO] Switch Network mode ON to select an adapter.");
+                return;
+            }
             List<AdapterOption> adapters = GetActiveIpv4Adapters();
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Renderer = new HubDarkMenuRenderer();
@@ -2658,16 +2158,14 @@ namespace VirtualGrandMA2Tray
             menu.ForeColor = HubColors.Text;
             menu.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
 
-            ToolStripMenuItem header = new ToolStripMenuItem("Network Bind & Adapter");
+            ToolStripMenuItem header = new ToolStripMenuItem("Select Network Adapter");
             header.Enabled = false;
             menu.Items.Add(header);
             menu.Items.Add(new ToolStripSeparator());
 
-            if (!_lanMode || adapters.Count == 0)
+            if (adapters.Count == 0)
             {
-                ToolStripMenuItem none = new ToolStripMenuItem(
-                    !_lanMode ? "Currently Local Only (127.0.0.1)" : "No active network adapters found"
-                );
+                ToolStripMenuItem none = new ToolStripMenuItem("No active network adapters found");
                 none.Enabled = false;
                 menu.Items.Add(none);
             }
@@ -2685,7 +2183,6 @@ namespace VirtualGrandMA2Tray
                     );
                     item.Click += delegate
                     {
-                        _lanMode = true;
                         _selectedAdapterIp = ip;
                         SaveConfig();
                         RefreshPrimaryUrl();
@@ -2697,14 +2194,10 @@ namespace VirtualGrandMA2Tray
                     };
                     menu.Items.Add(item);
                 }
-            }
 
-            menu.Items.Add(new ToolStripSeparator());
-
-            if (_lanMode && adapters.Count > 0)
-            {
+                menu.Items.Add(new ToolStripSeparator());
                 ToolStripMenuItem lockOnly = new ToolStripMenuItem(
-                    (_bindAdapterOnly ? "☑ " : "☐ ") + "Lock bind to selected adapter only"
+                    (_bindAdapterOnly ? "☑ " : "☐ ") + "Bind ONLY to selected adapter (block other Wi-Fi)"
                 );
                 lockOnly.Click += delegate
                 {
@@ -2724,30 +2217,36 @@ namespace VirtualGrandMA2Tray
                 menu.Items.Add(lockOnly);
             }
 
-            ToolStripMenuItem lanToggleItem = new ToolStripMenuItem(
-                _lanMode ? "   Switch to Local Only (127.0.0.1)" : "● Enable LAN Network Access"
-            );
-            lanToggleItem.Click += delegate
-            {
-                _lanMode = !_lanMode;
-                SaveConfig();
-                RefreshPrimaryUrl();
-                UpdateServerDetailText();
-                AppendLog("[CONFIG] Bind mode set to " + (_lanMode ? ("Network (" + GetEffectiveBindHost() + ")") : "Local (127.0.0.1)") + ". Click Restart to apply.");
-            };
-            menu.Items.Add(lanToggleItem);
-
             menu.Closed += delegate
             {
                 BeginInvoke((MethodInvoker)delegate { menu.Dispose(); });
             };
-            menu.Show(anchor, new Point(0, 26));
+            menu.Show(anchor, new Point(0, anchor.Height + 2));
         }
 
         private void RefreshPrimaryUrl()
         {
             _primaryLanUrl = DetectPrimaryLanUrl();
-            UpdateServerDetailText();
+            if (_urlValueLabel != null)
+            {
+                _urlValueLabel.Text = _primaryLanUrl;
+            }
+            if (_inlineQrBox != null && !string.Equals(_inlineQrUrl, _primaryLanUrl, StringComparison.Ordinal))
+            {
+                try
+                {
+                    Bitmap nextBmp = QrEncoder.RenderBitmap(_primaryLanUrl, 6, 3);
+                    Bitmap oldBmp = _inlineQrBitmap;
+                    _inlineQrBitmap = nextBmp;
+                    _inlineQrBox.Image = nextBmp;
+                    _inlineQrUrl = _primaryLanUrl;
+                    if (oldBmp != null) oldBmp.Dispose();
+                }
+                catch
+                {
+                    // keep previous QR if generation fails
+                }
+            }
         }
 
         private void StartServer()
@@ -3070,171 +2569,174 @@ namespace VirtualGrandMA2Tray
 
             if (_preparingRuntime)
             {
-                _heroDotColor = ObsidianColors.Amber;
-                _heroTitle = "Preparing…";
-                _heroSub = "Extracting portable runtime…";
-                _heroCtaBtn.Text = "Setup…";
-                _heroCtaBtn.IsPrimary = false;
-                _heroCtaBtn.Enabled = false;
-                _heroCtaBtn.Size = new Size(92, 34);
-                _heroCtaBtn.Location = new Point(_heroPanel.Width - 24 - 92, 20);
-
-                _metricMa2 = "Wait";
-                _metricMa2Color = ObsidianColors.Amber;
-                _metricDmx = "Wait";
-                _metricDmxColor = ObsidianColors.Amber;
-                _metricClients = "—";
-                _metricClientsColor = ObsidianColors.TextDim;
-                _metricShow = "—";
-                _metricShowColor = ObsidianColors.TextDim;
-
-                if (_urlActionsBar != null) _urlActionsBar.ActionsEnabled = false;
-                if (_resyncLink != null) _resyncLink.Enabled = false;
-                if (_restartLink != null) _restartLink.Enabled = false;
+                _serverPill.Text = "SETUP";
+                _serverPill.AccentColor = HubColors.Warning;
+                _toggleBtn.Text = "Preparing...";
+                _toggleBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+                _toggleBtn.Enabled = false;
+                _restartBtn.Enabled = false;
                 if (_menuToggleServer != null) _menuToggleServer.Text = "Preparing...";
+            }
+            else if (_serverRunning)
+            {
+                _serverPill.Text = "ONLINE";
+                _serverPill.AccentColor = HubColors.Success;
+                _toggleBtn.Text = "Stop Server";
+                _toggleBtn.ButtonStyle = HubButtonStyle.GhostOutline;
+                _toggleBtn.Enabled = true;
+                _restartBtn.Enabled = true;
+                if (_menuToggleServer != null) _menuToggleServer.Text = "Stop Server";
+            }
+            else
+            {
+                _serverPill.Text = "STOPPED";
+                _serverPill.AccentColor = HubColors.Danger;
+                _toggleBtn.Text = "Start Server";
+                _toggleBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
+                _toggleBtn.Enabled = true;
+                _restartBtn.Enabled = true;
+                if (_menuToggleServer != null) _menuToggleServer.Text = "Start Server";
+            }
+
+            if (_preparingRuntime)
+            {
+                _telnetPill.Text = "WAIT";
+                _telnetPill.AccentColor = HubColors.Warning;
+                _telnetDetailLabel.Text = "Extracting portable runtime...";
+                _telnetDetailLabel.ForeColor = HubColors.TextMuted;
+
+                _clientsPill.Text = "0 IDLE";
+                _clientsPill.AccentColor = HubColors.TextMuted;
+                _clientsDetailLabel.Text = "Starting HTTP server...";
+                _clientsDetailLabel.ForeColor = HubColors.TextDim;
+
+                _artnetPill.Text = "WAIT";
+                _artnetPill.AccentColor = HubColors.Warning;
+                _artnetDetailLabel.Text = "UDP 6454 · Preparing...";
+                _artnetDetailLabel.ForeColor = HubColors.TextDim;
+
                 SetTrayStatus(_iconAmber, "MA2 Focus Server — Preparing...");
             }
             else if (!_serverRunning)
             {
-                _heroDotColor = ObsidianColors.TextDim;
-                _heroTitle = "Stopped";
-                _heroSub = "Server is offline — click Start to resume";
-                _heroCtaBtn.Text = "Start Server";
-                _heroCtaBtn.IsPrimary = true;
-                _heroCtaBtn.Enabled = true;
-                _heroCtaBtn.Size = new Size(112, 34);
-                _heroCtaBtn.Location = new Point(_heroPanel.Width - 24 - 112, 20);
+                _telnetPill.Text = "OFFLINE";
+                _telnetPill.AccentColor = HubColors.Danger;
+                _telnetDetailLabel.Text = "Server stopped";
+                _telnetDetailLabel.ForeColor = HubColors.TextDim;
+                _showfileDetailLabel.Text = "Showfile: —";
+                _showfileDetailLabel.ForeColor = HubColors.TextDim;
+                if (_resyncBtn != null) _resyncBtn.Enabled = false;
 
-                _metricMa2 = "Offline";
-                _metricMa2Color = ObsidianColors.TextDim;
-                _metricDmx = "Offline";
-                _metricDmxColor = ObsidianColors.TextDim;
-                _metricClients = "—";
-                _metricClientsColor = ObsidianColors.TextDim;
-                _metricShow = "—";
-                _metricShowColor = ObsidianColors.TextDim;
+                _clientsPill.Text = "OFFLINE";
+                _clientsPill.AccentColor = HubColors.Danger;
+                _clientsDetailLabel.Text = "Server stopped";
+                _clientsDetailLabel.ForeColor = HubColors.TextDim;
 
-                if (_urlActionsBar != null) _urlActionsBar.ActionsEnabled = false;
-                if (_resyncLink != null) _resyncLink.Enabled = false;
-                if (_restartLink != null) _restartLink.Enabled = true;
-                if (_menuToggleServer != null) _menuToggleServer.Text = "Start Server";
+                _artnetPill.Text = "OFFLINE";
+                _artnetPill.AccentColor = HubColors.Danger;
+                _artnetDetailLabel.Text = "UDP 6454 · Server stopped";
+                _artnetDetailLabel.ForeColor = HubColors.TextDim;
+
                 SetTrayStatus(_iconRed, "MA2 Focus Server — Stopped");
             }
             else
             {
-                _heroCtaBtn.Text = "Stop";
-                _heroCtaBtn.IsPrimary = false;
-                _heroCtaBtn.Enabled = true;
-                _heroCtaBtn.Size = new Size(76, 34);
-                _heroCtaBtn.Location = new Point(_heroPanel.Width - 24 - 76, 20);
-
-                if (_urlActionsBar != null) _urlActionsBar.ActionsEnabled = true;
-                if (_restartLink != null) _restartLink.Enabled = true;
-                if (_menuToggleServer != null) _menuToggleServer.Text = "Stop Server";
-
-                // Clients metric
+                // Card 3: Active Clients
                 if (_clientCount > 0)
                 {
-                    _metricClients = string.Format("{0} active", _clientCount);
-                    _metricClientsColor = ObsidianColors.TextBright;
+                    _clientsPill.Text = string.Format("{0} LIVE", _clientCount);
+                    _clientsPill.AccentColor = HubColors.Success;
+                    _clientsDetailLabel.Text = _clientCount == 1
+                        ? "1 remote session active"
+                        : string.Format("{0} remote sessions active", _clientCount);
+                    _clientsDetailLabel.ForeColor = HubColors.Success;
                 }
                 else
                 {
-                    _metricClients = "0 idle";
-                    _metricClientsColor = ObsidianColors.TextSecondary;
+                    _clientsPill.Text = "0 IDLE";
+                    _clientsPill.AccentColor = HubColors.TextMuted;
+                    _clientsDetailLabel.Text = "No client connected yet";
+                    _clientsDetailLabel.ForeColor = HubColors.TextMuted;
                 }
 
-                // Art-Net metric
+                // Card 4: Art-Net DMX
                 if (_artnetActive)
                 {
-                    _metricDmx = string.Format("{0} uni live", _artnetUniverses);
-                    _metricDmxColor = ObsidianColors.Emerald;
+                    _artnetPill.Text = "LIVE";
+                    _artnetPill.AccentColor = HubColors.Success;
+                    _artnetDetailLabel.Text = string.Format("UDP 6454 · {0} {1}", _artnetUniverses, _artnetUniverses == 1 ? "universe" : "universes");
+                    _artnetDetailLabel.ForeColor = HubColors.Success;
                 }
                 else if (_artnetPollCount > 0 && _artnetDmxCount == 0)
                 {
-                    _metricDmx = "Poll only";
-                    _metricDmxColor = ObsidianColors.Amber;
+                    _artnetPill.Text = "POLL ONLY";
+                    _artnetPill.AccentColor = HubColors.Warning;
+                    _artnetDetailLabel.Text = "Enable Art-Net OutputBroadcast";
+                    _artnetDetailLabel.ForeColor = HubColors.Warning;
                 }
                 else
                 {
-                    _metricDmx = "Standby";
-                    _metricDmxColor = ObsidianColors.AmberSoft;
+                    _artnetPill.Text = "STANDBY";
+                    _artnetPill.AccentColor = HubColors.TextMuted;
+                    _artnetDetailLabel.Text = "UDP 6454 · No ArtDmx frames";
+                    _artnetDetailLabel.ForeColor = HubColors.TextMuted;
                 }
 
-                // grandMA2 + Showfile summary + Hero status
+                // Card 2: grandMA2 Telnet + Active Showfile Summary
                 string hostPort = string.Format("{0}:{1}", _telnetHost, _telnetPort);
-                if (_resyncLink != null) _resyncLink.Enabled = _telnetConnected && !_showSyncing;
-
-                string showSummary = "";
-                if (!string.IsNullOrEmpty(_showfileName) || _showFixtureCount > 0)
-                {
-                    string fixPart = _showPatchFixtureCount > 0
-                        ? string.Format("{0}+{1}F", _showFixtureCount, _showPatchFixtureCount)
-                        : string.Format("{0}F", _showFixtureCount);
-                    string showLabel = string.IsNullOrEmpty(_showfileName) ? "Show synced" : _showfileName;
-                    showSummary = string.Format("{0} · {1} · {2}G · {3}P", showLabel, fixPart, _showGroupCount, _showPresetCount);
-                }
-
+                if (_resyncBtn != null) _resyncBtn.Enabled = _telnetConnected && !_showSyncing;
                 if (_telnetConnected)
                 {
-                    _metricMa2 = string.IsNullOrEmpty(_telnetVersion) ? "Connected" : ("v" + _telnetVersion);
-                    _metricMa2Color = ObsidianColors.Emerald;
-
+                    _telnetPill.Text = _showSyncing ? "SYNCING" : "CONNECTED";
+                    _telnetPill.AccentColor = _showSyncing ? HubColors.Warning : HubColors.Success;
+                    _telnetDetailLabel.Text = string.IsNullOrEmpty(_telnetVersion)
+                        ? hostPort
+                        : string.Format("{0} · v{1}", hostPort, _telnetVersion);
+                    _telnetDetailLabel.ForeColor = HubColors.Success;
                     if (_showSyncing)
                     {
-                        _heroDotColor = ObsidianColors.Amber;
-                        _heroTitle = "Syncing…";
-                        _heroSub = "Reading showfile from " + hostPort;
-                        _metricShow = "Syncing";
-                        _metricShowColor = ObsidianColors.Amber;
+                        _showfileDetailLabel.Text = "Syncing showfile from MA2...";
+                        _showfileDetailLabel.ForeColor = HubColors.Warning;
                     }
-                    else if (_artnetActive)
+                    else if (!string.IsNullOrEmpty(_showfileName) || _showFixtureCount > 0)
                     {
-                        _heroDotColor = ObsidianColors.Emerald;
-                        _heroTitle = "Ready";
-                        _heroSub = string.IsNullOrEmpty(showSummary) ? ("Connected · " + hostPort) : showSummary;
-                        _metricShow = string.IsNullOrEmpty(showSummary) ? "Waiting" : "Synced";
-                        _metricShowColor = string.IsNullOrEmpty(showSummary) ? ObsidianColors.TextSecondary : ObsidianColors.Text;
+                        string fixPart = _showPatchFixtureCount > 0
+                            ? string.Format("{0}+{1}F", _showFixtureCount, _showPatchFixtureCount)
+                            : string.Format("{0}F", _showFixtureCount);
+                        string showLabel = string.IsNullOrEmpty(_showfileName) ? "Synced" : _showfileName;
+                        _showfileDetailLabel.Text = string.Format("{0} · {1} {2}G {3}P", showLabel, fixPart, _showGroupCount, _showPresetCount);
+                        _showfileDetailLabel.ForeColor = HubColors.TextMuted;
                     }
                     else
                     {
-                        _heroDotColor = ObsidianColors.Amber;
-                        _heroTitle = "Ready · No DMX";
-                        _heroSub = string.IsNullOrEmpty(showSummary) ? ("MA2 OK · Waiting for Art-Net") : showSummary;
-                        _metricShow = string.IsNullOrEmpty(showSummary) ? "Waiting" : "Synced";
-                        _metricShowColor = string.IsNullOrEmpty(showSummary) ? ObsidianColors.TextSecondary : ObsidianColors.Text;
+                        _showfileDetailLabel.Text = "Showfile: waiting for sync...";
+                        _showfileDetailLabel.ForeColor = HubColors.TextDim;
                     }
                     SetTrayStatus(_iconGreen, string.Format("MA2 Focus — MA2 OK · {0} {1}", _clientCount, _clientCount == 1 ? "client" : "clients"));
                 }
                 else if (_telnetState == "reconnecting" || _telnetState == "connecting")
                 {
-                    _heroDotColor = ObsidianColors.Amber;
-                    _heroTitle = "Connecting…";
-                    _heroSub = "Waiting for grandMA2 at " + hostPort;
-                    _metricMa2 = "Connecting";
-                    _metricMa2Color = ObsidianColors.Amber;
-                    _metricShow = "—";
-                    _metricShowColor = ObsidianColors.TextDim;
+                    _telnetPill.Text = "CONNECTING";
+                    _telnetPill.AccentColor = HubColors.Warning;
+                    _telnetDetailLabel.Text = "Connecting " + hostPort + "...";
+                    _telnetDetailLabel.ForeColor = HubColors.Warning;
+                    _showfileDetailLabel.Text = "Showfile: —";
+                    _showfileDetailLabel.ForeColor = HubColors.TextDim;
                     SetTrayStatus(_iconAmber, "MA2 Focus — Server ON · MA2 connecting");
                 }
                 else
                 {
-                    _heroDotColor = ObsidianColors.Amber;
-                    _heroTitle = "Retrying…";
-                    _heroSub = !string.IsNullOrEmpty(_telnetLastError)
+                    _telnetPill.Text = "RETRYING";
+                    _telnetPill.AccentColor = HubColors.Warning;
+                    _telnetDetailLabel.Text = !string.IsNullOrEmpty(_telnetLastError)
                         ? _telnetLastError
-                        : ("Retrying grandMA2 at " + hostPort + "…");
-                    _metricMa2 = "Retrying";
-                    _metricMa2Color = ObsidianColors.Amber;
-                    _metricShow = "—";
-                    _metricShowColor = ObsidianColors.TextDim;
+                        : ("Retrying " + hostPort + "...");
+                    _telnetDetailLabel.ForeColor = HubColors.TextMuted;
+                    _showfileDetailLabel.Text = "Showfile: —";
+                    _showfileDetailLabel.ForeColor = HubColors.TextDim;
                     SetTrayStatus(_iconAmber, "MA2 Focus — Server ON · MA2 retrying");
                 }
             }
-
-            if (_heroPanel != null) _heroPanel.Invalidate();
-            if (_urlWellPanel != null) _urlWellPanel.Invalidate();
-            if (_metricsStrip != null) _metricsStrip.Invalidate();
         }
 
         private void SetTrayStatus(Icon icon, string tooltip)
@@ -3272,19 +2774,9 @@ namespace VirtualGrandMA2Tray
                 {
                     _logLines.Dequeue();
                 }
-                if (_logLink != null)
-                {
-                    _logLink.Suffix = " (" + _logLines.Count + ")";
-                }
-                if (_logBox != null)
-                {
-                    _logBox.Text = string.Join(Environment.NewLine, _logLines.ToArray());
-                    if (_logExpanded)
-                    {
-                        _logBox.SelectionStart = _logBox.TextLength;
-                        _logBox.ScrollToCaret();
-                    }
-                }
+                _logBox.Text = string.Join(Environment.NewLine, _logLines.ToArray());
+                _logBox.SelectionStart = _logBox.TextLength;
+                _logBox.ScrollToCaret();
             });
         }
 
@@ -3656,7 +3148,7 @@ namespace VirtualGrandMA2Tray
                 ApplyHubDialogChrome(dlg, "Scan to Connect", w, h);
 
                 RoundedCardPanel qrCard = new RoundedCardPanel();
-                qrCard.CornerRadius = 5;
+                qrCard.CornerRadius = 10;
                 qrCard.FillColor = Color.White;
                 qrCard.BorderColor = HubColors.Border;
                 qrCard.Location = new Point(28, 52);
@@ -3708,12 +3200,6 @@ namespace VirtualGrandMA2Tray
             {
                 RefreshPrimaryUrl();
                 Clipboard.SetText(_primaryLanUrl);
-                if (_urlActionsBar != null) _urlActionsBar.CopyFlash = true;
-                if (_copyFlashTimer != null)
-                {
-                    _copyFlashTimer.Stop();
-                    _copyFlashTimer.Start();
-                }
                 AppendLog("[INFO] URL copied: " + _primaryLanUrl);
             }
             catch (Exception ex)
@@ -3798,12 +3284,12 @@ namespace VirtualGrandMA2Tray
             if (disposing)
             {
                 if (_pollTimer != null) _pollTimer.Dispose();
-                if (_copyFlashTimer != null) _copyFlashTimer.Dispose();
                 if (_iconGreen != null) _iconGreen.Dispose();
                 if (_iconAmber != null) _iconAmber.Dispose();
                 if (_iconRed != null) _iconRed.Dispose();
                 if (_baseIcon != null) _baseIcon.Dispose();
                 if (_brandBitmap != null) _brandBitmap.Dispose();
+                if (_inlineQrBitmap != null) _inlineQrBitmap.Dispose();
             }
             base.Dispose(disposing);
         }
