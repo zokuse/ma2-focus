@@ -138,7 +138,7 @@ namespace VirtualGrandMA2Tray
 
         public RoundedCardPanel()
         {
-            CornerRadius = 12;
+            CornerRadius = 5;
             FillColor = HubColors.Surface;
             BorderColor = HubColors.Border;
             BorderThickness = 1;
@@ -205,7 +205,7 @@ namespace VirtualGrandMA2Tray
 
         public HubTextBox()
         {
-            CornerRadius = 8;
+            CornerRadius = 4;
             DoubleBuffered = true;
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
@@ -317,7 +317,7 @@ namespace VirtualGrandMA2Tray
 
         public HubButton()
         {
-            CornerRadius = 6;
+            CornerRadius = 4;
             Cursor = Cursors.Hand;
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             TabStop = true;
@@ -507,7 +507,7 @@ namespace VirtualGrandMA2Tray
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
             Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            int radius = Math.Max(4, (Height - 1) / 2);
+            int radius = 4;
 
             using (GraphicsPath path = HubDraw.RoundedRect(rect, radius))
             {
@@ -1494,48 +1494,57 @@ namespace VirtualGrandMA2Tray
             _settingsBtn = new HubButton();
             _settingsBtn.Text = "Settings";
             _settingsBtn.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-            _settingsBtn.CornerRadius = 6;
+            _settingsBtn.CornerRadius = 4;
             _settingsBtn.ButtonStyle = HubButtonStyle.GhostOutline;
             _settingsBtn.Location = new Point(642, 56);
             _settingsBtn.Size = new Size(78, 26);
             _settingsBtn.Click += delegate { ShowSettingsDialog(); };
             Controls.Add(_settingsBtn);
 
-            // ── Top-Left: SYSTEM STATUS (Step 1: check health first) ─────────
+            // ── Top-Left: Single unified STATUS panel (4 clean hairline rows) ─
             HubSectionHeader connHeader = new HubSectionHeader();
-            connHeader.Text = "1 · SYSTEM STATUS";
+            connHeader.Text = "STATUS";
             connHeader.Location = new Point(20, 108);
             connHeader.Size = new Size(432, 18);
             Controls.Add(connHeader);
 
-            // Card 1: Web Server (HTTP host side)
-            RoundedCardPanel serverCard = new RoundedCardPanel();
-            serverCard.Location = new Point(20, 130);
-            serverCard.Size = new Size(432, 62);
-            Controls.Add(serverCard);
+            RoundedCardPanel statusCard = new RoundedCardPanel();
+            statusCard.Location = new Point(20, 130);
+            statusCard.Size = new Size(432, 226);
+            statusCard.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen div = new Pen(HubColors.Divider, 1))
+                {
+                    e.Graphics.DrawLine(div, 14, 56, 418, 56);
+                    e.Graphics.DrawLine(div, 14, 126, 418, 126);
+                    e.Graphics.DrawLine(div, 14, 176, 418, 176);
+                }
+            };
+            Controls.Add(statusCard);
 
+            // Row 1: Web Server (y = 0..56)
             Label serverCardTitle = new Label();
             serverCardTitle.Text = "Web Server";
-            serverCardTitle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            serverCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             serverCardTitle.ForeColor = HubColors.TextBright;
-            serverCardTitle.Location = new Point(14, 11);
+            serverCardTitle.Location = new Point(14, 10);
             serverCardTitle.AutoSize = true;
-            serverCard.Controls.Add(serverCardTitle);
+            statusCard.Controls.Add(serverCardTitle);
 
             _serverDetailLabel = new Label();
             _serverDetailLabel.Text = "LAN · 0.0.0.0:3000";
-            _serverDetailLabel.Font = new Font("Consolas", 8F, FontStyle.Regular);
+            _serverDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
             _serverDetailLabel.ForeColor = HubColors.TextMuted;
-            _serverDetailLabel.Location = new Point(14, 34);
-            _serverDetailLabel.Size = new Size(204, 18);
+            _serverDetailLabel.Location = new Point(14, 30);
+            _serverDetailLabel.Size = new Size(204, 17);
             _serverDetailLabel.AutoEllipsis = true;
-            serverCard.Controls.Add(_serverDetailLabel);
+            statusCard.Controls.Add(_serverDetailLabel);
 
             _lanSwitch = new HubToggleSwitch();
-            _lanSwitch.Text = "Network";
+            _lanSwitch.Text = "LAN";
             _lanSwitch.Checked = _lanMode;
-            _lanSwitch.Location = new Point(226, 18);
-            _lanSwitch.Size = new Size(100, 26);
+            _lanSwitch.Location = new Point(236, 15);
+            _lanSwitch.Size = new Size(80, 26);
             _lanSwitch.CheckedChanged += delegate
             {
                 _lanMode = _lanSwitch.Checked;
@@ -1544,127 +1553,112 @@ namespace VirtualGrandMA2Tray
                 UpdateServerDetailText();
                 AppendLog("[CONFIG] Bind mode set to " + (_lanMode ? ("Network (" + GetEffectiveBindHost() + ")") : "Local (127.0.0.1)") + ". Click Restart to apply.");
             };
-            serverCard.Controls.Add(_lanSwitch);
+            statusCard.Controls.Add(_lanSwitch);
 
             _serverPill = new HubStatusPill();
             _serverPill.Text = "STOPPED";
             _serverPill.AccentColor = HubColors.Danger;
-            _serverPill.Location = new Point(332, 20);
-            _serverPill.Size = new Size(86, 22);
-            serverCard.Controls.Add(_serverPill);
+            _serverPill.Location = new Point(324, 17);
+            _serverPill.Size = new Size(94, 22);
+            statusCard.Controls.Add(_serverPill);
 
-            // Card 2: grandMA2 Telnet + Showfile + inline Re-sync
-            RoundedCardPanel telnetCard = new RoundedCardPanel();
-            telnetCard.Location = new Point(20, 202);
-            telnetCard.Size = new Size(432, 82);
-            Controls.Add(telnetCard);
-
+            // Row 2: grandMA2 Telnet + Showfile + inline Re-sync (y = 56..126)
             Label telnetCardTitle = new Label();
-            telnetCardTitle.Text = "grandMA2 Telnet";
-            telnetCardTitle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            telnetCardTitle.Text = "grandMA2";
+            telnetCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             telnetCardTitle.ForeColor = HubColors.TextBright;
-            telnetCardTitle.Location = new Point(14, 11);
+            telnetCardTitle.Location = new Point(14, 65);
             telnetCardTitle.AutoSize = true;
-            telnetCard.Controls.Add(telnetCardTitle);
+            statusCard.Controls.Add(telnetCardTitle);
 
             _telnetPill = new HubStatusPill();
             _telnetPill.Text = "OFFLINE";
             _telnetPill.AccentColor = HubColors.Danger;
-            _telnetPill.Location = new Point(316, 10);
+            _telnetPill.Location = new Point(316, 65);
             _telnetPill.Size = new Size(102, 22);
-            telnetCard.Controls.Add(_telnetPill);
+            statusCard.Controls.Add(_telnetPill);
 
             _telnetDetailLabel = new Label();
             _telnetDetailLabel.Text = "Server stopped";
-            _telnetDetailLabel.Font = new Font("Consolas", 8F, FontStyle.Regular);
+            _telnetDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
             _telnetDetailLabel.ForeColor = HubColors.TextMuted;
-            _telnetDetailLabel.Location = new Point(14, 36);
-            _telnetDetailLabel.Size = new Size(312, 18);
+            _telnetDetailLabel.Location = new Point(14, 85);
+            _telnetDetailLabel.Size = new Size(298, 17);
             _telnetDetailLabel.AutoEllipsis = true;
-            telnetCard.Controls.Add(_telnetDetailLabel);
+            statusCard.Controls.Add(_telnetDetailLabel);
 
             _showfileDetailLabel = new Label();
             _showfileDetailLabel.Text = "Showfile: —";
-            _showfileDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
+            _showfileDetailLabel.Font = new Font("Consolas", 7.5F, FontStyle.Regular);
             _showfileDetailLabel.ForeColor = HubColors.TextDim;
-            _showfileDetailLabel.Location = new Point(14, 56);
-            _showfileDetailLabel.Size = new Size(312, 18);
+            _showfileDetailLabel.Location = new Point(14, 102);
+            _showfileDetailLabel.Size = new Size(312, 17);
             _showfileDetailLabel.AutoEllipsis = true;
-            telnetCard.Controls.Add(_showfileDetailLabel);
+            statusCard.Controls.Add(_showfileDetailLabel);
 
             _resyncBtn = new HubButton();
             _resyncBtn.Text = "Re-sync";
-            _resyncBtn.Font = new Font("Segoe UI", 7.75F, FontStyle.Bold);
-            _resyncBtn.CornerRadius = 6;
+            _resyncBtn.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            _resyncBtn.CornerRadius = 4;
             _resyncBtn.ButtonStyle = HubButtonStyle.GhostOutline;
-            _resyncBtn.Location = new Point(338, 42);
-            _resyncBtn.Size = new Size(80, 28);
+            _resyncBtn.Location = new Point(338, 93);
+            _resyncBtn.Size = new Size(80, 24);
             _resyncBtn.Click += delegate { TriggerForceSync(); };
-            telnetCard.Controls.Add(_resyncBtn);
+            statusCard.Controls.Add(_resyncBtn);
 
-            // Card 3: Active Clients
-            RoundedCardPanel clientsCard = new RoundedCardPanel();
-            clientsCard.Location = new Point(20, 294);
-            clientsCard.Size = new Size(210, 62);
-            Controls.Add(clientsCard);
-
+            // Row 3: Active Clients (y = 126..176)
             Label clientsCardTitle = new Label();
             clientsCardTitle.Text = "Clients";
             clientsCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             clientsCardTitle.ForeColor = HubColors.TextBright;
-            clientsCardTitle.Location = new Point(12, 10);
+            clientsCardTitle.Location = new Point(14, 134);
             clientsCardTitle.AutoSize = true;
-            clientsCard.Controls.Add(clientsCardTitle);
-
-            _clientsPill = new HubStatusPill();
-            _clientsPill.Text = "0 IDLE";
-            _clientsPill.AccentColor = HubColors.TextMuted;
-            _clientsPill.Location = new Point(120, 9);
-            _clientsPill.Size = new Size(78, 22);
-            clientsCard.Controls.Add(_clientsPill);
+            statusCard.Controls.Add(clientsCardTitle);
 
             _clientsDetailLabel = new Label();
             _clientsDetailLabel.Text = "No remote sessions";
             _clientsDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
             _clientsDetailLabel.ForeColor = HubColors.TextMuted;
-            _clientsDetailLabel.Location = new Point(12, 36);
-            _clientsDetailLabel.Size = new Size(186, 17);
+            _clientsDetailLabel.Location = new Point(14, 152);
+            _clientsDetailLabel.Size = new Size(298, 17);
             _clientsDetailLabel.AutoEllipsis = true;
-            clientsCard.Controls.Add(_clientsDetailLabel);
+            statusCard.Controls.Add(_clientsDetailLabel);
 
-            // Card 4: Art-Net DMX Listener
-            RoundedCardPanel artnetCard = new RoundedCardPanel();
-            artnetCard.Location = new Point(242, 294);
-            artnetCard.Size = new Size(210, 62);
-            Controls.Add(artnetCard);
+            _clientsPill = new HubStatusPill();
+            _clientsPill.Text = "0 IDLE";
+            _clientsPill.AccentColor = HubColors.TextMuted;
+            _clientsPill.Location = new Point(324, 140);
+            _clientsPill.Size = new Size(94, 22);
+            statusCard.Controls.Add(_clientsPill);
 
+            // Row 4: Art-Net DMX (y = 176..226)
             Label artnetCardTitle = new Label();
             artnetCardTitle.Text = "Art-Net";
             artnetCardTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             artnetCardTitle.ForeColor = HubColors.TextBright;
-            artnetCardTitle.Location = new Point(12, 10);
+            artnetCardTitle.Location = new Point(14, 184);
             artnetCardTitle.AutoSize = true;
-            artnetCard.Controls.Add(artnetCardTitle);
-
-            _artnetPill = new HubStatusPill();
-            _artnetPill.Text = "OFFLINE";
-            _artnetPill.AccentColor = HubColors.Danger;
-            _artnetPill.Location = new Point(106, 9);
-            _artnetPill.Size = new Size(92, 22);
-            artnetCard.Controls.Add(_artnetPill);
+            statusCard.Controls.Add(artnetCardTitle);
 
             _artnetDetailLabel = new Label();
             _artnetDetailLabel.Text = "UDP 6454 · Stopped";
             _artnetDetailLabel.Font = new Font("Consolas", 7.75F, FontStyle.Regular);
             _artnetDetailLabel.ForeColor = HubColors.TextMuted;
-            _artnetDetailLabel.Location = new Point(12, 36);
-            _artnetDetailLabel.Size = new Size(186, 17);
+            _artnetDetailLabel.Location = new Point(14, 202);
+            _artnetDetailLabel.Size = new Size(298, 17);
             _artnetDetailLabel.AutoEllipsis = true;
-            artnetCard.Controls.Add(_artnetDetailLabel);
+            statusCard.Controls.Add(_artnetDetailLabel);
 
-            // ── Top-Right: CONNECT DEVICE (Step 2: scan QR or copy URL) ──────
+            _artnetPill = new HubStatusPill();
+            _artnetPill.Text = "OFFLINE";
+            _artnetPill.AccentColor = HubColors.Danger;
+            _artnetPill.Location = new Point(324, 190);
+            _artnetPill.Size = new Size(94, 22);
+            statusCard.Controls.Add(_artnetPill);
+
+            // ── Top-Right: CONNECT ───────────────────────────────────────────
             HubSectionHeader accessHeader = new HubSectionHeader();
-            accessHeader.Text = "2 · CONNECT DEVICE";
+            accessHeader.Text = "CONNECT";
             accessHeader.Location = new Point(466, 108);
             accessHeader.Size = new Size(254, 18);
             Controls.Add(accessHeader);
@@ -1675,7 +1669,7 @@ namespace VirtualGrandMA2Tray
             Controls.Add(accessCard);
 
             RoundedCardPanel qrFrame = new RoundedCardPanel();
-            qrFrame.CornerRadius = 10;
+            qrFrame.CornerRadius = 5;
             qrFrame.FillColor = Color.White;
             qrFrame.BorderColor = HubColors.Border;
             qrFrame.Location = new Point(62, 12);
@@ -1694,7 +1688,7 @@ namespace VirtualGrandMA2Tray
             qrFrame.Controls.Add(_inlineQrBox);
 
             RoundedCardPanel urlWell = new RoundedCardPanel();
-            urlWell.CornerRadius = 8;
+            urlWell.CornerRadius = 4;
             urlWell.FillColor = HubColors.InputBg;
             urlWell.BorderColor = Color.FromArgb(62, 62, 66);
             urlWell.Location = new Point(14, 149);
@@ -1752,7 +1746,7 @@ namespace VirtualGrandMA2Tray
             _clearBtn = new HubButton();
             _clearBtn.Text = "Clear";
             _clearBtn.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
-            _clearBtn.CornerRadius = 6;
+            _clearBtn.CornerRadius = 4;
             _clearBtn.ButtonStyle = HubButtonStyle.GhostOutline;
             _clearBtn.Location = new Point(660, 365);
             _clearBtn.Size = new Size(60, 22);
@@ -1764,7 +1758,7 @@ namespace VirtualGrandMA2Tray
             Controls.Add(_clearBtn);
 
             RoundedCardPanel logCard = new RoundedCardPanel();
-            logCard.CornerRadius = 10;
+            logCard.CornerRadius = 5;
             logCard.FillColor = HubColors.InputBg;
             logCard.BorderColor = HubColors.Border;
             logCard.Location = new Point(20, 390);
@@ -3150,7 +3144,7 @@ namespace VirtualGrandMA2Tray
                 ApplyHubDialogChrome(dlg, "Scan to Connect", w, h);
 
                 RoundedCardPanel qrCard = new RoundedCardPanel();
-                qrCard.CornerRadius = 10;
+                qrCard.CornerRadius = 5;
                 qrCard.FillColor = Color.White;
                 qrCard.BorderColor = HubColors.Border;
                 qrCard.Location = new Point(28, 52);
