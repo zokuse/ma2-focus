@@ -1567,7 +1567,7 @@ namespace VirtualGrandMA2Tray
 
             _copyBtn = new HubButton();
             _copyBtn.Text = "Copy URL";
-            _copyBtn.ButtonStyle = HubButtonStyle.SendBlue;
+            _copyBtn.ButtonStyle = HubButtonStyle.GhostOutline;
             _copyBtn.Location = new Point(14, 254);
             _copyBtn.Size = new Size(109, 34);
             _copyBtn.Click += delegate { CopyPrimaryUrl(); };
@@ -1575,7 +1575,7 @@ namespace VirtualGrandMA2Tray
 
             _openBtn = new HubButton();
             _openBtn.Text = "Open Web";
-            _openBtn.ButtonStyle = HubButtonStyle.PullGreen;
+            _openBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
             _openBtn.Location = new Point(131, 254);
             _openBtn.Size = new Size(109, 34);
             _openBtn.Click += delegate { OpenBrowser(); };
@@ -1777,7 +1777,7 @@ namespace VirtualGrandMA2Tray
             // ── Footer Action Bar ────────────────────────────────────────────
             _toggleBtn = new HubButton();
             _toggleBtn.Text = "Start Server";
-            _toggleBtn.ButtonStyle = HubButtonStyle.PullGreen;
+            _toggleBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
             _toggleBtn.Location = new Point(20, 442);
             _toggleBtn.Size = new Size(116, 32);
             _toggleBtn.Click += delegate
@@ -1789,7 +1789,7 @@ namespace VirtualGrandMA2Tray
 
             _restartBtn = new HubButton();
             _restartBtn.Text = "Restart";
-            _restartBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
+            _restartBtn.ButtonStyle = HubButtonStyle.GhostOutline;
             _restartBtn.Location = new Point(144, 442);
             _restartBtn.Size = new Size(88, 32);
             _restartBtn.Click += delegate { RestartServer(); };
@@ -1797,7 +1797,7 @@ namespace VirtualGrandMA2Tray
 
             _resyncBtn = new HubButton();
             _resyncBtn.Text = "Re-sync";
-            _resyncBtn.ButtonStyle = HubButtonStyle.SendBlue;
+            _resyncBtn.ButtonStyle = HubButtonStyle.GhostOutline;
             _resyncBtn.Location = new Point(240, 442);
             _resyncBtn.Size = new Size(88, 32);
             _resyncBtn.Click += delegate { TriggerForceSync(); };
@@ -2582,7 +2582,7 @@ namespace VirtualGrandMA2Tray
                 _serverPill.Text = "ONLINE";
                 _serverPill.AccentColor = HubColors.Success;
                 _toggleBtn.Text = "Stop Server";
-                _toggleBtn.ButtonStyle = HubButtonStyle.DangerRed;
+                _toggleBtn.ButtonStyle = HubButtonStyle.GhostOutline;
                 _toggleBtn.Enabled = true;
                 _restartBtn.Enabled = true;
                 if (_menuToggleServer != null) _menuToggleServer.Text = "Stop Server";
@@ -2592,7 +2592,7 @@ namespace VirtualGrandMA2Tray
                 _serverPill.Text = "STOPPED";
                 _serverPill.AccentColor = HubColors.Danger;
                 _toggleBtn.Text = "Start Server";
-                _toggleBtn.ButtonStyle = HubButtonStyle.PullGreen;
+                _toggleBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
                 _toggleBtn.Enabled = true;
                 _restartBtn.Enabled = true;
                 if (_menuToggleServer != null) _menuToggleServer.Text = "Start Server";
