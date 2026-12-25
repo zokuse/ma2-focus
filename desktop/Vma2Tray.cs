@@ -11,6 +11,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -40,6 +41,16 @@ namespace VirtualGrandMA2Tray
         [STAThread]
         static void Main(string[] args)
         {
+            try
+            {
+                // Enable TLS 1.2 for GitHub Releases HTTPS on .NET Framework 4.x
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            }
+            catch
+            {
+                // ignore on unsupported runtime
+            }
+
             bool createdNew;
             _singleInstanceMutex = new Mutex(true, "VirtualGrandMA2ConsoleServer_SingleInstance", out createdNew);
             if (!createdNew)
@@ -901,6 +912,7 @@ namespace VirtualGrandMA2Tray
     public class TrayControlForm : Form
     {
         private const int DefaultServerPort = 3000;
+        private const string GitHubReleasesApiUrl = "https://api.github.com/repos/zokuse/ma2-focus/releases/latest";
         private const int MaxLogLines = 350;
         private const int WM_NCLBUTTONDOWN = 0xA1;
         private const int HTCAPTION = 0x2;
@@ -978,6 +990,25 @@ namespace VirtualGrandMA2Tray
             public int Score;
         }
 
+        private sealed class UpdateInfo
+        {
+            public string TagName;
+            public string VersionText;
+            public string HtmlUrl;
+            public string Body;
+            public string ExeName;
+            public string ExeUrl;
+            public long ExeSize;
+            public string Sha256Url;
+        }
+
+        private string _appVersion = "v1.3.1";
+        private UpdateInfo _availableUpdate;
+        private bool _checkingUpdates;
+        private bool _updateBalloonShown;
+        private HubButton _updateBtn;
+        private ToolStripMenuItem _menuCheckUpdates;
+
         private NotifyIcon _trayIcon;
         private ContextMenuStrip _trayMenu;
         private ToolStripMenuItem _menuStatusHeader;
@@ -1046,6 +1077,7 @@ namespace VirtualGrandMA2Tray
             _iconAmber = CreateStatusIcon(HubColors.Warning);
             _iconRed = CreateStatusIcon(HubColors.Danger);
 
+            _appVersion = ReadEmbeddedVersion();
             InitializeUi();
             InitializeTray();
             RefreshPrimaryUrl();
@@ -1054,6 +1086,13 @@ namespace VirtualGrandMA2Tray
             _pollTimer.Interval = 2500;
             _pollTimer.Tick += delegate { PollTelnetStatusAsync(); };
             _pollTimer.Start();
+
+            // Silent passive check for updates once on startup (zero noise when offline at venues).
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Thread.Sleep(4500);
+                if (!_isExiting) CheckForUpdatesAsync(false, null);
+            });
 
             HandleCreated += OnFormHandleCreated;
             KeyPreview = true;
@@ -1242,6 +1281,27 @@ namespace VirtualGrandMA2Tray
             }
         }
 
+        private string ReadEmbeddedVersion()
+        {
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                using (Stream s = asm.GetManifestResourceStream("Vma2Version.txt"))
+                {
+                    if (s == null) return "v1.3.1";
+                    using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
+                    {
+                        string ver = sr.ReadToEnd().Trim();
+                        return string.IsNullOrEmpty(ver) ? "v1.3.1" : ver;
+                    }
+                }
+            }
+            catch
+            {
+                return "v1.3.1";
+            }
+        }
+
         private void EnsureRuntimeAndStart()
         {
             if (File.Exists(_nodeExe) && File.Exists(_serverScript) && Directory.Exists(_distDir))
@@ -1398,6 +1458,16 @@ namespace VirtualGrandMA2Tray
             AttachWindowDrag(winTitle);
             titleBar.Controls.Add(winTitle);
 
+            Label verTitle = new Label();
+            verTitle.Text = _appVersion;
+            verTitle.Font = new Font("Consolas", 7.5F, FontStyle.Regular);
+            verTitle.ForeColor = HubColors.TextDim;
+            verTitle.Location = new Point(winTitle.Left + winTitle.PreferredWidth + 6, 10);
+            verTitle.AutoSize = true;
+            verTitle.BackColor = Color.Transparent;
+            AttachWindowDrag(verTitle);
+            titleBar.Controls.Add(verTitle);
+
             HubTitleButton btnMin = new HubTitleButton();
             btnMin.Location = new Point(658, 0);
             btnMin.Size = new Size(40, 33);
@@ -1480,6 +1550,20 @@ namespace VirtualGrandMA2Tray
             tagline.Location = new Point(73, 81);
             tagline.AutoSize = true;
             Controls.Add(tagline);
+
+            _updateBtn = new HubButton();
+            _updateBtn.Text = "Update";
+            _updateBtn.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            _updateBtn.CornerRadius = 6;
+            _updateBtn.ButtonStyle = HubButtonStyle.PrimaryYellow;
+            _updateBtn.Location = new Point(432, 56);
+            _updateBtn.Size = new Size(108, 26);
+            _updateBtn.Visible = false;
+            _updateBtn.Click += delegate
+            {
+                if (_availableUpdate != null) ShowUpdateDialog(_availableUpdate);
+            };
+            Controls.Add(_updateBtn);
 
             _portBadge = new HubStatusPill();
             _portBadge.Text = "PORT " + _serverPort;
@@ -1909,6 +1993,39 @@ namespace VirtualGrandMA2Tray
             };
             _trayMenu.Items.Add(_menuToggleServer);
 
+            _menuCheckUpdates = new ToolStripMenuItem("Check for Updates...");
+            _menuCheckUpdates.Click += delegate
+            {
+                if (_availableUpdate != null)
+                {
+                    ShowFromTray();
+                    ShowUpdateDialog(_availableUpdate);
+                }
+                else
+                {
+                    CheckForUpdatesAsync(true, delegate(UpdateInfo info, string err)
+                    {
+                        SafeInvoke(delegate
+                        {
+                            ShowFromTray();
+                            if (info != null)
+                            {
+                                ShowUpdateDialog(info);
+                            }
+                            else if (!string.IsNullOrEmpty(err))
+                            {
+                                MessageBox.Show(this, err, "MA2 Focus Server Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            }
+                            else
+                            {
+                                MessageBox.Show(this, "You're already on the latest version (" + _appVersion + ").", "MA2 Focus Server Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            }
+                        });
+                    });
+                }
+            };
+            _trayMenu.Items.Add(_menuCheckUpdates);
+
             _trayMenu.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem exitItem = new ToolStripMenuItem("Exit");
@@ -2006,6 +2123,13 @@ namespace VirtualGrandMA2Tray
                 _menuToggleServer.Text = _preparingRuntime
                     ? "Preparing..."
                     : (_serverRunning ? "Stop Server" : "Start Server");
+            }
+            if (_menuCheckUpdates != null)
+            {
+                _menuCheckUpdates.Text = _availableUpdate != null
+                    ? ("Update Available (" + _availableUpdate.VersionText + ")...")
+                    : (_checkingUpdates ? "Checking for Updates..." : "Check for Updates...");
+                _menuCheckUpdates.Enabled = !_checkingUpdates;
             }
         }
 
@@ -2980,6 +3104,626 @@ namespace VirtualGrandMA2Tray
             titleBar.Controls.Add(btnClose);
         }
 
+        private static int CompareVersions(string a, string b)
+        {
+            int[] pa = ParseVersionParts(a);
+            int[] pb = ParseVersionParts(b);
+            for (int i = 0; i < 3; i++)
+            {
+                if (pa[i] != pb[i]) return pa[i] < pb[i] ? -1 : 1;
+            }
+            return 0;
+        }
+
+        private static int[] ParseVersionParts(string ver)
+        {
+            int[] parts = new int[3];
+            if (string.IsNullOrEmpty(ver)) return parts;
+            string cleaned = ver.Trim();
+            if (cleaned.StartsWith("v", StringComparison.OrdinalIgnoreCase)) cleaned = cleaned.Substring(1);
+            int dash = cleaned.IndexOf('-');
+            if (dash >= 0) cleaned = cleaned.Substring(0, dash);
+            string[] split = cleaned.Split('.');
+            for (int i = 0; i < 3 && i < split.Length; i++)
+            {
+                int n;
+                if (int.TryParse(split[i].Trim(), out n) && n >= 0) parts[i] = n;
+            }
+            return parts;
+        }
+
+        private static string ExtractJsonStringUnescaped(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            string token = "\"" + key + "\"";
+            int idx = json.IndexOf(token, StringComparison.Ordinal);
+            while (idx >= 0)
+            {
+                int pos = idx + token.Length;
+                while (pos < json.Length && char.IsWhiteSpace(json[pos])) pos++;
+                if (pos < json.Length && json[pos] == ':')
+                {
+                    pos++;
+                    while (pos < json.Length && char.IsWhiteSpace(json[pos])) pos++;
+                    if (pos < json.Length && json[pos] == '"')
+                    {
+                        pos++;
+                        StringBuilder sb = new StringBuilder();
+                        while (pos < json.Length)
+                        {
+                            char c = json[pos++];
+                            if (c == '"') return sb.ToString();
+                            if (c == '\\' && pos < json.Length)
+                            {
+                                char esc = json[pos++];
+                                if (esc == 'n') sb.Append('\n');
+                                else if (esc == 'r') sb.Append('\r');
+                                else if (esc == 't') sb.Append('\t');
+                                else if (esc == '"' || esc == '\\' || esc == '/') sb.Append(esc);
+                                else if (esc == 'u' && pos + 4 <= json.Length)
+                                {
+                                    int code;
+                                    if (int.TryParse(json.Substring(pos, 4), System.Globalization.NumberStyles.HexNumber, null, out code))
+                                    {
+                                        sb.Append((char)code);
+                                    }
+                                    pos += 4;
+                                }
+                                else sb.Append(esc);
+                            }
+                            else
+                            {
+                                sb.Append(c);
+                            }
+                        }
+                        return sb.ToString();
+                    }
+                    return null;
+                }
+                idx = json.IndexOf(token, idx + token.Length, StringComparison.Ordinal);
+            }
+            return null;
+        }
+
+        private static long ExtractJsonLong(string json, string key)
+        {
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(\\d+)");
+            long val;
+            return m.Success && long.TryParse(m.Groups[1].Value, out val) ? val : 0;
+        }
+
+        private static List<string> ExtractAssetsObjects(string json)
+        {
+            List<string> items = new List<string>();
+            int keyIdx = json.IndexOf("\"assets\"", StringComparison.Ordinal);
+            if (keyIdx < 0) return items;
+            int arrStart = json.IndexOf('[', keyIdx);
+            if (arrStart < 0) return items;
+
+            int depth = 0;
+            int objStart = -1;
+            bool inStr = false;
+            bool escape = false;
+            for (int i = arrStart + 1; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (inStr)
+                {
+                    if (escape) escape = false;
+                    else if (c == '\\') escape = true;
+                    else if (c == '"') inStr = false;
+                    continue;
+                }
+                if (c == '"') { inStr = true; continue; }
+                if (c == ']' && depth == 0) break;
+                if (c == '{')
+                {
+                    if (depth == 0) objStart = i;
+                    depth++;
+                }
+                else if (c == '}' && depth > 0)
+                {
+                    depth--;
+                    if (depth == 0 && objStart >= 0)
+                    {
+                        items.Add(json.Substring(objStart, i - objStart + 1));
+                        objStart = -1;
+                    }
+                }
+            }
+            return items;
+        }
+
+        private static UpdateInfo ParseLatestRelease(string json)
+        {
+            string tag = ExtractJsonStringUnescaped(json, "tag_name");
+            if (string.IsNullOrEmpty(tag)) return null;
+            string htmlUrl = ExtractJsonStringUnescaped(json, "html_url") ?? "https://github.com/zokuse/ma2-focus/releases/latest";
+            string body = ExtractJsonStringUnescaped(json, "body") ?? "";
+
+            string exeName = null;
+            string exeUrl = null;
+            long exeSize = 0;
+            string shaUrl = null;
+
+            List<string> assets = ExtractAssetsObjects(json);
+            foreach (string assetJson in assets)
+            {
+                string name = ExtractJsonStringUnescaped(assetJson, "name");
+                string url = ExtractJsonStringUnescaped(assetJson, "browser_download_url");
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(url)) continue;
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (exeUrl == null || name.IndexOf("MA2-Focus-Server", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        exeName = name;
+                        exeUrl = url;
+                        exeSize = ExtractJsonLong(assetJson, "size");
+                    }
+                }
+                else if (name.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (shaUrl == null || name.IndexOf("MA2-Focus-Server", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        shaUrl = url;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(exeUrl)) return null;
+
+            return new UpdateInfo
+            {
+                TagName = tag,
+                VersionText = tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tag : ("v" + tag),
+                HtmlUrl = htmlUrl,
+                Body = body,
+                ExeName = exeName,
+                ExeUrl = exeUrl,
+                ExeSize = exeSize,
+                Sha256Url = shaUrl
+            };
+        }
+
+        private void CheckForUpdatesAsync(bool manual, Action<UpdateInfo, string> onDone)
+        {
+            if (_checkingUpdates || _isExiting) return;
+            _checkingUpdates = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateInfo found = null;
+                string err = null;
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(GitHubReleasesApiUrl);
+                    req.Method = "GET";
+                    req.Accept = "application/vnd.github+json";
+                    req.UserAgent = "MA2-Focus-Server/" + _appVersion;
+                    req.Timeout = manual ? 8000 : 4500;
+                    req.ReadWriteTimeout = manual ? 8000 : 4500;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        string json = sr.ReadToEnd();
+                        UpdateInfo latest = ParseLatestRelease(json);
+                        if (latest != null && CompareVersions(_appVersion, latest.TagName) < 0)
+                        {
+                            found = latest;
+                        }
+                    }
+                }
+                catch
+                {
+                    if (manual) err = "Offline or unable to reach GitHub Releases.";
+                }
+                finally
+                {
+                    _checkingUpdates = false;
+                }
+
+                SafeInvoke(delegate
+                {
+                    if (found != null)
+                    {
+                        _availableUpdate = found;
+                        if (_updateBtn != null)
+                        {
+                            _updateBtn.Text = "Update " + found.VersionText;
+                            _updateBtn.Visible = true;
+                        }
+                        AppendLog("[UPDATE] New version available: " + found.VersionText + " (current " + _appVersion + ").");
+                        if (!manual && !_updateBalloonShown && !Visible && !_isExiting)
+                        {
+                            _updateBalloonShown = true;
+                            ShowTrayNotification(
+                                "Update Available: " + found.VersionText,
+                                "Open MA2 Focus Server to review and install.",
+                                ToolTipIcon.Info
+                            );
+                        }
+                    }
+                    if (onDone != null) onDone(found, err);
+                });
+            });
+        }
+
+        private static string ComputeFileSha256(string filePath)
+        {
+            using (FileStream fs = File.OpenRead(filePath))
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                StringBuilder sb = new StringBuilder(hash.Length * 2);
+                for (int i = 0; i < hash.Length; i++)
+                {
+                    sb.Append(hash[i].ToString("x2"));
+                }
+                return sb.ToString();
+            }
+        }
+
+        private static bool HasValidPeHeader(string filePath)
+        {
+            using (FileStream fs = File.OpenRead(filePath))
+            {
+                if (fs.Length < 1024 * 1024) return false;
+                int b0 = fs.ReadByte();
+                int b1 = fs.ReadByte();
+                return b0 == 'M' && b1 == 'Z';
+            }
+        }
+
+        private static bool CanWriteTargetDirectory(string exePath)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(exePath);
+                if (string.IsNullOrEmpty(dir)) return false;
+                string probe = Path.Combine(dir, ".vma2_write_test_" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void ShowUpdateDialog(UpdateInfo info)
+        {
+            if (info == null) return;
+            using (Form dlg = new Form())
+            {
+                ApplyHubDialogChrome(dlg, "Update MA2 Focus Server", 448, 338);
+
+                bool downloading = false;
+                bool cancelRequested = false;
+                int progressPct = 0;
+
+                Label verLbl = new Label();
+                verLbl.Text = string.Format("{0}  →  {1}", _appVersion, info.VersionText);
+                verLbl.Font = new Font("Consolas", 11F, FontStyle.Bold);
+                verLbl.ForeColor = HubColors.AccentSoftText;
+                verLbl.Location = new Point(22, 48);
+                verLbl.AutoSize = true;
+                dlg.Controls.Add(verLbl);
+
+                string sizeText = info.ExeSize > 0
+                    ? string.Format("{0:0.0} MB · {1}", info.ExeSize / (1024.0 * 1024.0), info.ExeName)
+                    : info.ExeName;
+                Label metaLbl = new Label();
+                metaLbl.Text = sizeText;
+                metaLbl.Font = new Font("Segoe UI", 8F, FontStyle.Regular);
+                metaLbl.ForeColor = HubColors.TextMuted;
+                metaLbl.Location = new Point(22, 72);
+                metaLbl.Size = new Size(404, 18);
+                metaLbl.AutoEllipsis = true;
+                dlg.Controls.Add(metaLbl);
+
+                RoundedCardPanel notesCard = new RoundedCardPanel();
+                notesCard.CornerRadius = 6;
+                notesCard.FillColor = HubColors.InputBg;
+                notesCard.BorderColor = HubColors.Border;
+                notesCard.Location = new Point(22, 96);
+                notesCard.Size = new Size(404, 134);
+                dlg.Controls.Add(notesCard);
+
+                TextBox notesBox = new TextBox();
+                notesBox.Multiline = true;
+                notesBox.ReadOnly = true;
+                notesBox.ScrollBars = ScrollBars.Vertical;
+                notesBox.BackColor = HubColors.InputBg;
+                notesBox.ForeColor = HubColors.Text;
+                notesBox.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
+                notesBox.BorderStyle = BorderStyle.None;
+                notesBox.Location = new Point(10, 8);
+                notesBox.Size = new Size(384, 118);
+                string cleanedBody = string.IsNullOrEmpty(info.Body)
+                    ? "Release notes available on GitHub."
+                    : info.Body.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+                notesBox.Text = cleanedBody;
+                notesBox.HandleCreated += ApplyDarkScrollbar;
+                notesCard.Controls.Add(notesBox);
+
+                Panel progBar = new Panel();
+                progBar.Location = new Point(22, 240);
+                progBar.Size = new Size(404, 8);
+                progBar.BackColor = Color.Transparent;
+                progBar.Paint += delegate(object s, PaintEventArgs e)
+                {
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    Rectangle track = new Rectangle(0, 0, progBar.Width - 1, progBar.Height - 1);
+                    using (GraphicsPath tp = HubDraw.RoundedRect(track, 4))
+                    using (SolidBrush tb = new SolidBrush(HubColors.InputBg))
+                    using (Pen pen = new Pen(HubColors.Border, 1f))
+                    {
+                        e.Graphics.FillPath(tb, tp);
+                        e.Graphics.DrawPath(pen, tp);
+                    }
+                    if (progressPct > 0)
+                    {
+                        int fillW = Math.Max(8, (int)Math.Round((progBar.Width - 2) * (Math.Min(100, progressPct) / 100.0)));
+                        Rectangle fill = new Rectangle(1, 1, fillW, progBar.Height - 2);
+                        using (GraphicsPath fp = HubDraw.RoundedRect(fill, 3))
+                        using (SolidBrush fb = new SolidBrush(HubColors.Accent))
+                        {
+                            e.Graphics.FillPath(fb, fp);
+                        }
+                    }
+                };
+                dlg.Controls.Add(progBar);
+
+                Label statusLbl = new Label();
+                statusLbl.Text = string.IsNullOrEmpty(info.Sha256Url)
+                    ? "Ready to download (opt-in manual update)."
+                    : "Ready to download · SHA-256 checksum verified automatically.";
+                statusLbl.Font = new Font("Segoe UI", 7.75F, FontStyle.Regular);
+                statusLbl.ForeColor = HubColors.TextDim;
+                statusLbl.Location = new Point(22, 255);
+                statusLbl.Size = new Size(404, 18);
+                statusLbl.AutoEllipsis = true;
+                dlg.Controls.Add(statusLbl);
+
+                HubButton btnGitHub = new HubButton();
+                btnGitHub.Text = "GitHub";
+                btnGitHub.ButtonStyle = HubButtonStyle.GhostOutline;
+                btnGitHub.Location = new Point(22, 286);
+                btnGitHub.Size = new Size(84, 32);
+                btnGitHub.Click += delegate
+                {
+                    try { Process.Start(info.HtmlUrl); } catch { }
+                };
+                dlg.Controls.Add(btnGitHub);
+
+                HubButton btnCancel = new HubButton();
+                btnCancel.Text = "Later";
+                btnCancel.ButtonStyle = HubButtonStyle.GhostOutline;
+                btnCancel.Location = new Point(196, 286);
+                btnCancel.Size = new Size(84, 32);
+                btnCancel.Click += delegate
+                {
+                    if (downloading)
+                    {
+                        cancelRequested = true;
+                        btnCancel.Enabled = false;
+                        statusLbl.Text = "Cancelling download...";
+                    }
+                    else
+                    {
+                        dlg.Close();
+                    }
+                };
+                dlg.Controls.Add(btnCancel);
+
+                HubButton btnInstall = new HubButton();
+                btnInstall.Text = "Download & Install";
+                btnInstall.ButtonStyle = HubButtonStyle.PrimaryYellow;
+                btnInstall.Location = new Point(288, 286);
+                btnInstall.Size = new Size(138, 32);
+                btnInstall.Click += delegate
+                {
+                    if (downloading) return;
+                    string currentExe = Application.ExecutablePath;
+                    if (!CanWriteTargetDirectory(currentExe))
+                    {
+                        statusLbl.Text = "Cannot overwrite current folder (permission denied). Use GitHub link.";
+                        statusLbl.ForeColor = HubColors.Warning;
+                        return;
+                    }
+
+                    downloading = true;
+                    cancelRequested = false;
+                    btnInstall.Enabled = false;
+                    btnInstall.Text = "Downloading...";
+                    btnCancel.Text = "Cancel";
+                    statusLbl.ForeColor = HubColors.TextMuted;
+                    statusLbl.Text = "Connecting to GitHub Releases...";
+
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        string updateDir = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "VirtualGrandMA2",
+                            "updates"
+                        );
+                        string tempExe = Path.Combine(updateDir, "download_" + Guid.NewGuid().ToString("N") + ".exe");
+                        try
+                        {
+                            Directory.CreateDirectory(updateDir);
+
+                            HttpWebRequest dlReq = (HttpWebRequest)WebRequest.Create(info.ExeUrl);
+                            dlReq.Method = "GET";
+                            dlReq.AllowAutoRedirect = true;
+                            dlReq.UserAgent = "MA2-Focus-Server/" + _appVersion;
+                            dlReq.Timeout = 15000;
+                            dlReq.ReadWriteTimeout = 30000;
+
+                            using (HttpWebResponse dlResp = (HttpWebResponse)dlReq.GetResponse())
+                            using (Stream rs = dlResp.GetResponseStream())
+                            using (FileStream fs = File.Create(tempExe))
+                            {
+                                long total = dlResp.ContentLength > 0 ? dlResp.ContentLength : info.ExeSize;
+                                byte[] buf = new byte[65536];
+                                long done = 0;
+                                int lastPct = -1;
+                                int read;
+                                while ((read = rs.Read(buf, 0, buf.Length)) > 0)
+                                {
+                                    if (cancelRequested) throw new OperationCanceledException("Download cancelled.");
+                                    fs.Write(buf, 0, read);
+                                    done += read;
+                                    int pct = total > 0 ? (int)Math.Min(100, (done * 100) / total) : 0;
+                                    if (pct != lastPct)
+                                    {
+                                        lastPct = pct;
+                                        double doneMb = done / (1024.0 * 1024.0);
+                                        double totalMb = total > 0 ? total / (1024.0 * 1024.0) : 0;
+                                        SafeInvoke(delegate
+                                        {
+                                            if (dlg.IsDisposed) return;
+                                            progressPct = pct;
+                                            progBar.Invalidate();
+                                            statusLbl.Text = totalMb > 0
+                                                ? string.Format("Downloading {0:0.0} / {1:0.0} MB ({2}%)...", doneMb, totalMb, pct)
+                                                : string.Format("Downloading {0:0.0} MB...", doneMb);
+                                        });
+                                    }
+                                }
+                            }
+
+                            if (!HasValidPeHeader(tempExe))
+                            {
+                                throw new InvalidDataException("Downloaded file is not a valid Windows executable.");
+                            }
+
+                            if (!string.IsNullOrEmpty(info.Sha256Url))
+                            {
+                                SafeInvoke(delegate
+                                {
+                                    if (dlg.IsDisposed) return;
+                                    statusLbl.Text = "Verifying SHA-256 checksum...";
+                                });
+                                string expectedHash = null;
+                                HttpWebRequest shaReq = (HttpWebRequest)WebRequest.Create(info.Sha256Url);
+                                shaReq.Method = "GET";
+                                shaReq.AllowAutoRedirect = true;
+                                shaReq.UserAgent = "MA2-Focus-Server/" + _appVersion;
+                                shaReq.Timeout = 10000;
+                                using (HttpWebResponse shaResp = (HttpWebResponse)shaReq.GetResponse())
+                                using (StreamReader sr = new StreamReader(shaResp.GetResponseStream(), Encoding.ASCII))
+                                {
+                                    string shaText = sr.ReadToEnd().Trim();
+                                    Match hm = Regex.Match(shaText, @"\b([0-9a-fA-F]{64})\b");
+                                    if (hm.Success) expectedHash = hm.Groups[1].Value.ToLowerInvariant();
+                                }
+                                if (string.IsNullOrEmpty(expectedHash))
+                                {
+                                    throw new InvalidDataException("Could not parse .sha256 checksum from release.");
+                                }
+                                string actualHash = ComputeFileSha256(tempExe);
+                                if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    throw new InvalidDataException("SHA-256 checksum mismatch! Update aborted.");
+                                }
+                            }
+
+                            int currentPid = Process.GetCurrentProcess().Id;
+                            string backupExe = currentExe + ".bak";
+                            string scriptPath = Path.Combine(updateDir, "apply-update.cmd");
+                            string script = string.Join("\r\n", new string[]
+                            {
+                                "@echo off",
+                                "setlocal",
+                                "set \"TARGET=" + currentExe + "\"",
+                                "set \"NEWEXE=" + tempExe + "\"",
+                                "set \"BACKUP=" + backupExe + "\"",
+                                "set \"OLD_PID=" + currentPid + "\"",
+                                ":waitloop",
+                                "tasklist /FI \"PID eq %OLD_PID%\" 2>NUL | find /I \"%OLD_PID%\" >NUL",
+                                "if not errorlevel 1 (",
+                                "  ping -n 2 127.0.0.1 >NUL",
+                                "  goto waitloop",
+                                ")",
+                                "if exist \"%BACKUP%\" del /f /q \"%BACKUP%\" >NUL 2>&1",
+                                "set /a tries=0",
+                                ":copyloop",
+                                "if exist \"%TARGET%\" copy /y \"%TARGET%\" \"%BACKUP%\" >NUL 2>&1",
+                                "copy /y \"%NEWEXE%\" \"%TARGET%\" >NUL 2>&1",
+                                "if errorlevel 1 (",
+                                "  set /a tries+=1",
+                                "  if %tries% GEQ 10 goto fail",
+                                "  ping -n 2 127.0.0.1 >NUL",
+                                "  goto copyloop",
+                                ")",
+                                "del /f /q \"%NEWEXE%\" >NUL 2>&1",
+                                "start \"\" \"%TARGET%\"",
+                                "del /f /q \"%~f0\" >NUL 2>&1",
+                                "exit /b 0",
+                                ":fail",
+                                "start \"\" \"%TARGET%\"",
+                                "del /f /q \"%~f0\" >NUL 2>&1",
+                                "exit /b 1",
+                                ""
+                            });
+                            File.WriteAllText(scriptPath, script, Encoding.ASCII);
+
+                            SafeInvoke(delegate
+                            {
+                                if (!dlg.IsDisposed)
+                                {
+                                    progressPct = 100;
+                                    progBar.Invalidate();
+                                    statusLbl.ForeColor = HubColors.Success;
+                                    statusLbl.Text = "Verified! Restarting into " + info.VersionText + "...";
+                                }
+                                AppendLog("[UPDATE] Installing " + info.VersionText + " and restarting...");
+                                ProcessStartInfo psi = new ProcessStartInfo();
+                                psi.FileName = "cmd.exe";
+                                psi.Arguments = "/c \"" + scriptPath + "\"";
+                                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                                psi.CreateNoWindow = true;
+                                psi.UseShellExecute = false;
+                                Process.Start(psi);
+                                if (!dlg.IsDisposed) dlg.Close();
+                                ExitApp();
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
+                            SafeInvoke(delegate
+                            {
+                                downloading = false;
+                                if (dlg.IsDisposed) return;
+                                btnInstall.Enabled = true;
+                                btnInstall.Text = "Download & Install";
+                                btnCancel.Enabled = true;
+                                btnCancel.Text = "Later";
+                                progressPct = 0;
+                                progBar.Invalidate();
+                                statusLbl.ForeColor = ex is OperationCanceledException ? HubColors.TextMuted : HubColors.Danger;
+                                statusLbl.Text = ex.Message;
+                                AppendLog("[UPDATE] " + ex.Message);
+                            });
+                        }
+                    });
+                };
+                dlg.Controls.Add(btnInstall);
+
+                dlg.FormClosing += delegate
+                {
+                    if (downloading) cancelRequested = true;
+                };
+                dlg.KeyPreview = true;
+                dlg.KeyDown += delegate(object s, KeyEventArgs e)
+                {
+                    if (e.KeyCode == Keys.Escape && !downloading) dlg.Close();
+                };
+                dlg.ShowDialog(this);
+            }
+        }
+
         private void ShowSettingsDialog()
         {
             using (Form dlg = new Form())
@@ -3062,6 +3806,53 @@ namespace VirtualGrandMA2Tray
                 errLbl.Size = new Size(380, 18);
                 errLbl.AutoEllipsis = true;
                 dlg.Controls.Add(errLbl);
+
+                HubButton btnCheckUpd = new HubButton();
+                btnCheckUpd.Text = _availableUpdate != null ? ("Update " + _availableUpdate.VersionText) : "Check Updates";
+                btnCheckUpd.ButtonStyle = _availableUpdate != null ? HubButtonStyle.PrimaryYellow : HubButtonStyle.GhostOutline;
+                btnCheckUpd.Location = new Point(20, 368);
+                btnCheckUpd.Size = new Size(124, 32);
+                btnCheckUpd.Click += delegate
+                {
+                    if (_availableUpdate != null)
+                    {
+                        ShowUpdateDialog(_availableUpdate);
+                        return;
+                    }
+                    btnCheckUpd.Enabled = false;
+                    btnCheckUpd.Text = "Checking...";
+                    errLbl.Text = "Checking GitHub Releases...";
+                    errLbl.ForeColor = HubColors.TextMuted;
+                    CheckForUpdatesAsync(true, delegate(UpdateInfo info, string err)
+                    {
+                        SafeInvoke(delegate
+                        {
+                            if (dlg.IsDisposed) return;
+                            btnCheckUpd.Enabled = true;
+                            if (info != null)
+                            {
+                                btnCheckUpd.Text = "Update " + info.VersionText;
+                                btnCheckUpd.ButtonStyle = HubButtonStyle.PrimaryYellow;
+                                errLbl.Text = "Update available: " + info.VersionText;
+                                errLbl.ForeColor = HubColors.AccentSoftText;
+                                ShowUpdateDialog(info);
+                            }
+                            else if (!string.IsNullOrEmpty(err))
+                            {
+                                btnCheckUpd.Text = "Check Updates";
+                                errLbl.Text = err;
+                                errLbl.ForeColor = HubColors.Warning;
+                            }
+                            else
+                            {
+                                btnCheckUpd.Text = "Check Updates";
+                                errLbl.Text = "You're up to date (" + _appVersion + ").";
+                                errLbl.ForeColor = HubColors.Success;
+                            }
+                        });
+                    });
+                };
+                dlg.Controls.Add(btnCheckUpd);
 
                 HubButton btnCancel = new HubButton();
                 btnCancel.Text = "Cancel";

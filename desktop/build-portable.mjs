@@ -96,6 +96,36 @@ try {
   const buildIdFile = path.join(stagingDir, "build-id.txt");
   fs.writeFileSync(buildIdFile, zipHash, "utf8");
 
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
+  const rawVersion = String(pkg.version || "1.0.0").replace(/^v/i, "");
+  const numericParts = rawVersion.split(".").map((n) => parseInt(n, 10) || 0);
+  while (numericParts.length < 4) numericParts.push(0);
+  const winFileVersion = numericParts.slice(0, 4).join(".");
+  const versionFile = path.join(stagingDir, "version.txt");
+  fs.writeFileSync(versionFile, `v${rawVersion}`, "utf8");
+
+  const assemblyInfoFile = path.join(stagingDir, "AssemblyInfo.cs");
+  fs.writeFileSync(
+    assemblyInfoFile,
+    [
+      "using System.Reflection;",
+      "using System.Runtime.InteropServices;",
+      '[assembly: AssemblyTitle("MA2 Focus Server")]',
+      '[assembly: AssemblyDescription("FOH Remote Server for grandMA2 onPC")]',
+      '[assembly: AssemblyConfiguration("")]',
+      '[assembly: AssemblyCompany("zokuse")]',
+      '[assembly: AssemblyProduct("MA2 Focus Server")]',
+      '[assembly: AssemblyCopyright("Copyright (c) 2026 zokuse")]',
+      '[assembly: AssemblyTrademark("")]',
+      '[assembly: ComVisible(false)]',
+      `[assembly: AssemblyVersion("${winFileVersion}")]`,
+      `[assembly: AssemblyFileVersion("${winFileVersion}")]`,
+      `[assembly: AssemblyInformationalVersion("${rawVersion}")]`,
+      "",
+    ].join("\r\n"),
+    "utf8",
+  );
+
   console.log("5/5 Compiling single standalone MA2-Focus-Server.exe...");
   const csc = findCscCompiler();
   const csFile = path.join(__dirname, "Vma2Tray.cs");
@@ -108,6 +138,7 @@ try {
     `/out:${exeOut}`,
     `/resource:${payloadZip},Vma2Payload.zip`,
     `/resource:${buildIdFile},Vma2BuildId.txt`,
+    `/resource:${versionFile},Vma2Version.txt`,
   ];
   if (fs.existsSync(iconFile)) {
     cscArgs.push(`/win32icon:${iconFile}`);
@@ -119,13 +150,20 @@ try {
     "/r:System.IO.Compression.dll",
     "/r:System.IO.Compression.FileSystem.dll",
     "/r:System.Windows.Forms.dll",
+    assemblyInfoFile,
     csFile,
   );
   run(csc, cscArgs);
 
+  const exeSha256 = crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(exeOut))
+    .digest("hex");
   console.log("\n=== SINGLE-FILE EXE BUILD COMPLETE ===");
   console.log(`File    : ${exeOut} (${formatSize(exeOut)})`);
+  console.log(`Version : v${rawVersion}`);
   console.log(`Payload : ${formatSize(payloadZip)} (build ${zipHash})`);
+  console.log(`SHA-256 : ${exeSha256}`);
   console.log("\nCopy the single file MA2-Focus-Server.exe to any grandMA2 onPC PC and double-click!");
 } finally {
   fs.rmSync(stagingDir, { recursive: true, force: true });
