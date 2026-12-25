@@ -206,7 +206,6 @@ namespace VirtualGrandMA2Tray
         public HubTextBox()
         {
             CornerRadius = 8;
-            Size = new Size(180, 34);
             DoubleBuffered = true;
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
@@ -249,11 +248,13 @@ namespace VirtualGrandMA2Tray
             Controls.Add(_eyeBtn);
 
             Click += delegate { _inner.Focus(); };
+            Size = new Size(180, 34);
             LayoutInner();
         }
 
         private void LayoutInner()
         {
+            if (_inner == null) return;
             int rightPad = _isPassword ? 44 : 10;
             int innerW = Math.Max(20, Width - 12 - rightPad);
             int innerH = _inner.PreferredHeight;
