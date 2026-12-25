@@ -2752,27 +2752,103 @@ namespace VirtualGrandMA2Tray
             }
         }
 
+        private void ApplyHubDialogChrome(Form dlg, string title, int width, int height)
+        {
+            dlg.Text = title;
+            dlg.FormBorderStyle = FormBorderStyle.None;
+            dlg.MaximizeBox = false;
+            dlg.MinimizeBox = false;
+            dlg.ShowInTaskbar = false;
+            dlg.StartPosition = FormStartPosition.CenterParent;
+            dlg.BackColor = HubColors.Bg;
+            dlg.ForeColor = HubColors.Text;
+            dlg.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            dlg.ClientSize = new Size(width, height);
+            dlg.Icon = _baseIcon != null ? _baseIcon : _iconAmber;
+
+            dlg.HandleCreated += delegate
+            {
+                try
+                {
+                    int pref = DWMWCP_ROUND;
+                    DwmSetWindowAttribute(dlg.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+                }
+                catch
+                {
+                    // ignore on older Windows
+                }
+            };
+
+            dlg.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen borderPen = new Pen(HubColors.Border, 1))
+                {
+                    e.Graphics.DrawRectangle(borderPen, 0, 0, dlg.ClientSize.Width - 1, dlg.ClientSize.Height - 1);
+                }
+            };
+
+            Panel titleBar = new Panel();
+            titleBar.Location = new Point(1, 1);
+            titleBar.Size = new Size(width - 2, 34);
+            titleBar.BackColor = HubColors.TitleBar;
+            titleBar.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen line = new Pen(HubColors.Divider, 1))
+                {
+                    e.Graphics.DrawLine(line, 0, titleBar.Height - 1, titleBar.Width, titleBar.Height - 1);
+                }
+            };
+            MouseEventHandler drag = delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    ReleaseCapture();
+                    SendMessage(dlg.Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                }
+            };
+            titleBar.MouseDown += drag;
+            dlg.Controls.Add(titleBar);
+
+            PictureBox miniIcon = new PictureBox();
+            miniIcon.Location = new Point(12, 8);
+            miniIcon.Size = new Size(18, 18);
+            miniIcon.SizeMode = PictureBoxSizeMode.Zoom;
+            miniIcon.BackColor = Color.Transparent;
+            if (_brandBitmap != null) miniIcon.Image = _brandBitmap;
+            miniIcon.MouseDown += drag;
+            titleBar.Controls.Add(miniIcon);
+
+            Label winTitle = new Label();
+            winTitle.Text = title;
+            winTitle.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            winTitle.ForeColor = HubColors.TextMuted;
+            winTitle.Location = new Point(36, 9);
+            winTitle.AutoSize = true;
+            winTitle.BackColor = Color.Transparent;
+            winTitle.MouseDown += drag;
+            titleBar.Controls.Add(winTitle);
+
+            HubTitleButton btnClose = new HubTitleButton();
+            btnClose.Location = new Point(width - 42, 0);
+            btnClose.Size = new Size(40, 33);
+            btnClose.IsCloseButton = true;
+            btnClose.Click += delegate { dlg.Close(); };
+            titleBar.Controls.Add(btnClose);
+        }
+
         private void ShowSettingsDialog()
         {
             using (Form dlg = new Form())
             {
-                dlg.Text = "MA2 Focus Server Settings";
-                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dlg.MaximizeBox = false;
-                dlg.MinimizeBox = false;
-                dlg.StartPosition = FormStartPosition.CenterParent;
-                dlg.BackColor = HubColors.Bg;
-                dlg.ForeColor = HubColors.Text;
-                dlg.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-                dlg.ClientSize = new Size(370, 316);
-                dlg.Icon = _baseIcon != null ? _baseIcon : _iconAmber;
+                ApplyHubDialogChrome(dlg, "MA2 Focus Server Settings", 374, 352);
+                const int topOff = 36;
 
                 Func<string, int, string, bool, TextBox> addRow = delegate(string label, int y, string val, bool secret)
                 {
                     Label lbl = new Label();
                     lbl.Text = label;
                     lbl.ForeColor = HubColors.TextMuted;
-                    lbl.Location = new Point(18, y + 4);
+                    lbl.Location = new Point(20, topOff + y + 4);
                     lbl.Size = new Size(132, 20);
                     dlg.Controls.Add(lbl);
 
@@ -2782,7 +2858,7 @@ namespace VirtualGrandMA2Tray
                     tb.ForeColor = HubColors.TextBright;
                     tb.BorderStyle = BorderStyle.FixedSingle;
                     tb.Font = new Font("Consolas", 9.5F, FontStyle.Regular);
-                    tb.Location = new Point(156, y);
+                    tb.Location = new Point(158, topOff + y);
                     tb.Size = new Size(194, 24);
                     if (secret) tb.UseSystemPasswordChar = true;
                     dlg.Controls.Add(tb);
@@ -2801,7 +2877,7 @@ namespace VirtualGrandMA2Tray
                     : ("Bind ONLY to " + _selectedAdapterIp);
                 chkLockAdapter.Checked = _bindAdapterOnly;
                 chkLockAdapter.ForeColor = HubColors.Text;
-                chkLockAdapter.Location = new Point(18, 200);
+                chkLockAdapter.Location = new Point(20, topOff + 200);
                 chkLockAdapter.Size = new Size(332, 24);
                 dlg.Controls.Add(chkLockAdapter);
 
@@ -2809,14 +2885,14 @@ namespace VirtualGrandMA2Tray
                 note.Text = "Saved to %LocalAppData%\\VirtualGrandMA2\\config.json";
                 note.Font = new Font("Segoe UI", 7.5F, FontStyle.Regular);
                 note.ForeColor = HubColors.TextDim;
-                note.Location = new Point(18, 232);
+                note.Location = new Point(20, topOff + 232);
                 note.Size = new Size(332, 18);
                 dlg.Controls.Add(note);
 
                 HubButton btnCancel = new HubButton();
                 btnCancel.Text = "Cancel";
                 btnCancel.ButtonStyle = HubButtonStyle.GhostOutline;
-                btnCancel.Location = new Point(144, 266);
+                btnCancel.Location = new Point(146, topOff + 266);
                 btnCancel.Size = new Size(88, 32);
                 btnCancel.Click += delegate { dlg.Close(); };
                 dlg.Controls.Add(btnCancel);
@@ -2824,7 +2900,7 @@ namespace VirtualGrandMA2Tray
                 HubButton btnSave = new HubButton();
                 btnSave.Text = "Save & Restart";
                 btnSave.ButtonStyle = HubButtonStyle.PrimaryYellow;
-                btnSave.Location = new Point(240, 266);
+                btnSave.Location = new Point(242, topOff + 266);
                 btnSave.Size = new Size(112, 32);
                 btnSave.Click += delegate
                 {
@@ -2890,34 +2966,38 @@ namespace VirtualGrandMA2Tray
             using (qrBmp)
             using (Form dlg = new Form())
             {
-                dlg.Text = "Scan to Connect — MA2 Focus";
-                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dlg.MaximizeBox = false;
-                dlg.MinimizeBox = false;
-                dlg.StartPosition = FormStartPosition.CenterParent;
-                dlg.BackColor = HubColors.Bg;
-                dlg.ForeColor = HubColors.Text;
-                dlg.Icon = _baseIcon != null ? _baseIcon : _iconAmber;
-                int boxSize = Math.Max(220, Math.Min(300, qrBmp.Width));
-                dlg.ClientSize = new Size(boxSize + 48, boxSize + 92);
+                int boxSize = Math.Max(220, Math.Min(280, qrBmp.Width));
+                int w = boxSize + 56;
+                int h = 34 + boxSize + 106;
+                ApplyHubDialogChrome(dlg, "Scan to Connect", w, h);
+
+                RoundedCardPanel qrCard = new RoundedCardPanel();
+                qrCard.CornerRadius = 10;
+                qrCard.FillColor = Color.White;
+                qrCard.BorderColor = HubColors.Border;
+                qrCard.Location = new Point(28, 52);
+                qrCard.Size = new Size(boxSize, boxSize);
+                dlg.Controls.Add(qrCard);
 
                 PictureBox pb = new PictureBox();
                 pb.Image = qrBmp;
                 pb.SizeMode = PictureBoxSizeMode.Zoom;
                 pb.BackColor = Color.White;
-                pb.Location = new Point(24, 18);
-                pb.Size = new Size(boxSize, boxSize);
+                pb.Location = new Point(6, 6);
+                pb.Size = new Size(boxSize - 12, boxSize - 12);
                 pb.Cursor = Cursors.Hand;
                 pb.Click += delegate { dlg.Close(); };
-                dlg.Controls.Add(pb);
+                qrCard.Controls.Add(pb);
 
                 Label urlLbl = new Label();
                 urlLbl.Text = _primaryLanUrl;
-                urlLbl.Font = new Font("Consolas", 10F, FontStyle.Bold);
+                urlLbl.Font = new Font("Consolas", 10.5F, FontStyle.Bold);
                 urlLbl.ForeColor = HubColors.AccentSoftText;
                 urlLbl.TextAlign = ContentAlignment.MiddleCenter;
-                urlLbl.Location = new Point(12, boxSize + 28);
-                urlLbl.Size = new Size(boxSize + 24, 22);
+                urlLbl.Location = new Point(12, 52 + boxSize + 14);
+                urlLbl.Size = new Size(w - 24, 22);
+                urlLbl.Cursor = Cursors.Hand;
+                urlLbl.Click += delegate { CopyPrimaryUrl(); };
                 dlg.Controls.Add(urlLbl);
 
                 Label hintLbl = new Label();
@@ -2925,8 +3005,8 @@ namespace VirtualGrandMA2Tray
                 hintLbl.Font = new Font("Segoe UI", 8F, FontStyle.Regular);
                 hintLbl.ForeColor = HubColors.TextMuted;
                 hintLbl.TextAlign = ContentAlignment.MiddleCenter;
-                hintLbl.Location = new Point(12, boxSize + 52);
-                hintLbl.Size = new Size(boxSize + 24, 20);
+                hintLbl.Location = new Point(12, 52 + boxSize + 38);
+                hintLbl.Size = new Size(w - 24, 20);
                 dlg.Controls.Add(hintLbl);
 
                 dlg.KeyPreview = true;
