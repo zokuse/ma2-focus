@@ -1,0 +1,61 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ipa.yml"
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare 1024x1024 AppIcon from public/favicon.png
+        run: |
+          mkdir -p ios/MA2Focus/Assets.xcassets/AppIcon.appiconset
+          sips -z 1024 1024 public/favicon.png --out ios/MA2Focus/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+      - name: Read app version from package.json
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned MA2Focus.app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project MA2Focus.xcodeproj \
+            -scheme MA2Focus \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          rm -rf Payload MA2-Focus-v${{ steps.version.outputs.version }}-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/MA2Focus.app Payload/MA2Focus.app
+          zip -qr "MA2-Focus-v${{ steps.version.outputs.version }}-unsigned.ipa" Payload
+          ls -lh "MA2-Focus-v${{ steps.version.outputs.version }}-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MA2-Focus-unsigned-ipa
+          path: ios/MA2-Focus-*-unsigned.ipa
