@@ -646,7 +646,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
     <div
       role="group"
       aria-label={`${attrName} Encoder Resolution`}
-      className={`flex shrink-0 rounded-[5px] border border-[#6b6314]/70 bg-[#0e0d09] p-0.5 gap-0.5 ${
+      className={`flex shrink-0 rounded-[5px] border border-[#9A6414]/60 bg-[#0b0a07] p-0.5 gap-0.5 ${
         orientation === "vertical"
           ? compact
             ? "w-[54px] flex-col"
@@ -873,7 +873,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         <div className="flex h-full min-h-0 flex-col gap-1 overflow-hidden">
           {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
           <div className="grid h-[34px] shrink-0 grid-cols-[1.22fr_0.9fr_0.58fr] gap-1.5">
-            <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-neutral-800 bg-[#0b0a07] p-0.5">
+            <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-[#9A6414]/60 bg-[#0b0a07] p-0.5">
               {(["normal", "fine", "ultra"] as const).map((mode) => {
                 const active = bothResMatch(mode);
                 const lbl = mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
@@ -944,7 +944,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
         {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
         <div className="grid h-[38px] shrink-0 grid-cols-[1.22fr_0.9fr_0.58fr] gap-1">
-          <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-neutral-800 bg-[#0b0a07] p-0.5">
+          <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-[#9A6414]/60 bg-[#0b0a07] p-0.5">
             {(["normal", "fine", "ultra"] as const).map((mode) => {
               const active = bothResMatch(mode);
               const lbl = mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
