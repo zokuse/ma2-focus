@@ -918,7 +918,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           </div>
 
           {/* Unified bottom action bar (matches Layout View & Pos Presets) */}
-          <div className="grid h-[34px] shrink-0 grid-cols-8 gap-1">
+          <div className="grid h-[34px] shrink-0 grid-cols-6 gap-1">
             <Ma2KeyButton label="Clear" variant="clear" locked={locked} className="min-h-0 h-full" onPress={() => ctrl.onImmediateCommand("Clear", "Clear")} />
             <Ma2KeyButton
               label="Highlt"
@@ -930,23 +930,9 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               }
             />
             <Ma2KeyButton label="Full" locked={locked} className="min-h-0 h-full" onPress={() => ctrl.onImmediateCommand("Full", "At Full")} />
-            <Ma2KeyButton
-              label="Solo"
-              active={activeToggles["solo"]}
-              locked={locked}
-              className="min-h-0 h-full"
-              onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")}
-            />
             <Ma2KeyButton label="Prev" locked={locked} className="min-h-0 h-full" onPress={() => ctrl.onStepSelection?.(-1)} />
             <Ma2KeyButton label="Next" locked={locked} className="min-h-0 h-full" onPress={() => ctrl.onStepSelection?.(1)} />
             <Ma2KeyButton label="Oops" locked={locked} className="min-h-0 h-full" onPress={() => ctrl.onImmediateCommand("Oops", "Oops")} />
-            <Ma2KeyButton
-              label="Store →"
-              variant="olive"
-              locked={locked}
-              className="min-h-0 h-full"
-              onPress={() => ctrl.onSelectPage("pos-presets")}
-            />
           </div>
         </div>
       );
@@ -1008,7 +994,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
 
         {/* Unified 2-row bottom thumb deck */}
         <div className="shrink-0 space-y-1">
-          <div className="grid h-[42px] grid-cols-4 gap-1">
+          <div className="grid h-[42px] grid-cols-3 gap-1">
             <Ma2KeyButton label="Full" locked={locked} onPress={() => ctrl.onImmediateCommand("Full", "At Full")} />
             <Ma2KeyButton
               label="Highlt"
@@ -1018,24 +1004,12 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 ctrl.onImmediateCommand("Highlight", "Highlight", "highlight")
               }
             />
-            <Ma2KeyButton
-              label="Solo"
-              active={activeToggles["solo"]}
-              locked={locked}
-              onPress={() => ctrl.onImmediateCommand("Solo", "Solo", "solo")}
-            />
             <Ma2KeyButton label="Clear" variant="clear" locked={locked} onPress={() => ctrl.onImmediateCommand("Clear", "Clear")} />
           </div>
-          <div className="grid h-[44px] grid-cols-4 gap-1">
+          <div className="grid h-[44px] grid-cols-3 gap-1">
             <Ma2KeyButton label="Prev" locked={locked} onPress={() => ctrl.onStepSelection?.(-1)} />
             <Ma2KeyButton label="Next" locked={locked} onPress={() => ctrl.onStepSelection?.(1)} />
             <Ma2KeyButton label="Oops" locked={locked} onPress={() => ctrl.onImmediateCommand("Oops", "Oops")} />
-            <Ma2KeyButton
-              label="Store →"
-              variant="olive"
-              locked={locked}
-              onPress={() => ctrl.onSelectPage("pos-presets")}
-            />
           </div>
         </div>
       </div>

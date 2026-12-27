@@ -889,7 +889,7 @@ export function Ma2PosPresetsPage({
       ) : (
         <div
           className={`grid shrink-0 gap-1 ${
-            isPhoneLandscape ? "h-[34px] grid-cols-7" : "md:h-[9.5%] grid-cols-7"
+            isPhoneLandscape ? "h-[34px] grid-cols-6" : "md:h-[9.5%] grid-cols-7"
           }`}
         >
           <Ma2KeyButton
@@ -928,11 +928,13 @@ export function Ma2PosPresetsPage({
             onPress={onSyncFromTelnet}
             className="min-h-0 h-full"
           />
-          <Ma2KeyButton
-            label="Layout →"
-            onPress={() => onSelectPage("layout-view")}
-            className="min-h-0 h-full"
-          />
+          {!isPhoneLandscape ? (
+            <Ma2KeyButton
+              label="Layout →"
+              onPress={() => onSelectPage("layout-view")}
+              className="min-h-0 h-full"
+            />
+          ) : null}
         </div>
       )}
     </div>
