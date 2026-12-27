@@ -657,9 +657,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       {RES_OPTIONS.map((opt) => {
         const isActive = opt.id === activeMode;
         const activeCls =
-          opt.id === "ultra"
-            ? "border-[#fde047] bg-[#facc15] font-bold text-black shadow-[0_0_8px_rgba(250,204,21,0.3)]"
-            : "border-[#f59e0b]/80 bg-[#3b2506] font-bold text-[#fde047]";
+          "border-[#f59e0b]/80 bg-[#3b2506] font-bold text-[#fde047]";
         return (
           <button
             key={opt.id}
