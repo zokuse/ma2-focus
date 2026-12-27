@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsSheet: View {
     @ObservedObject var prefs: AppPrefs
@@ -19,9 +20,25 @@ struct SettingsSheet: View {
                             Text(mode.label).tag(mode)
                         }
                     }
+                    Picker("Encoder Haptics", selection: $prefs.hapticStrength) {
+                        ForEach(HapticStrength.allCases) { strength in
+                            Text(strength.label).tag(strength)
+                        }
+                    }
+                    Button {
+                        if let style = prefs.hapticStrength.tickStyle {
+                            let gen = UIImpactFeedbackGenerator(style: style)
+                            gen.prepare()
+                            gen.impactOccurred(intensity: 1.0)
+                        }
+                    } label: {
+                        Text("Test Haptic Feel")
+                            .foregroundColor(Color(red: 253/255, green: 216/255, blue: 53/255))
+                    }
+                    .disabled(prefs.hapticStrength == .off)
                 }
 
-                Section(footer: Text("Tip: Hold 2 fingers anywhere on screen for 0.5s to open the console menu (Reload, Settings, Switch Server).")) {
+                Section(footer: Text("Tip: Hold 2 fingers anywhere on screen for 0.5s to open the console menu. If haptics feel silent, check iPhone Settings → Sounds & Haptics → System Haptics.")) {
                     EmptyView()
                 }
             }

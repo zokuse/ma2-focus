@@ -35,6 +35,41 @@ struct SavedServer: Codable, Identifiable, Equatable {
     let lastConnectedMs: Int64
 }
 
+enum HapticStrength: String, CaseIterable, Identifiable {
+    case off
+    case medium
+    case rigid
+    case heavy
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .off: return "Off"
+        case .medium: return "Medium"
+        case .rigid: return "Rigid (Sharp)"
+        case .heavy: return "Heavy"
+        }
+    }
+
+    var tickStyle: UIImpactFeedbackGenerator.FeedbackStyle? {
+        switch self {
+        case .off: return nil
+        case .medium: return .medium
+        case .rigid: return .rigid
+        case .heavy: return .heavy
+        }
+    }
+
+    var tapStyle: UIImpactFeedbackGenerator.FeedbackStyle? {
+        switch self {
+        case .off: return nil
+        case .medium, .rigid: return .heavy
+        case .heavy: return .heavy
+        }
+    }
+}
+
 final class AppPrefs: ObservableObject {
     private enum Keys {
         static let lastURL = "last_server_url"
@@ -43,6 +78,7 @@ final class AppPrefs: ObservableObject {
         static let keepAwake = "keep_screen_awake"
         static let showMenuButton = "show_menu_button"
         static let orientation = "orientation_mode"
+        static let hapticStrength = "haptic_strength"
     }
 
     private let defaults = UserDefaults.standard
@@ -68,6 +104,10 @@ final class AppPrefs: ObservableObject {
         didSet { defaults.set(orientationMode.rawValue, forKey: Keys.orientation) }
     }
 
+    @Published var hapticStrength: HapticStrength {
+        didSet { defaults.set(hapticStrength.rawValue, forKey: Keys.hapticStrength) }
+    }
+
     @Published private(set) var recentServers: [SavedServer] = []
 
     init() {
@@ -78,6 +118,8 @@ final class AppPrefs: ObservableObject {
         self.showMenuButton = defaults.object(forKey: Keys.showMenuButton) as? Bool ?? false
         let rawOrientation = defaults.string(forKey: Keys.orientation) ?? OrientationMode.auto.rawValue
         self.orientationMode = OrientationMode(rawValue: rawOrientation) ?? .auto
+        let rawHaptic = defaults.string(forKey: Keys.hapticStrength) ?? HapticStrength.rigid.rawValue
+        self.hapticStrength = HapticStrength(rawValue: rawHaptic) ?? .rigid
         self.recentServers = loadRecentServers()
     }
 

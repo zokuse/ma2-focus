@@ -20,12 +20,13 @@ struct ConsoleScreen: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(red: 15/255, green: 15/255, blue: 15/255)
+                Color.black
                     .ignoresSafeArea()
 
                 ConsoleWebView(
                     serverURL: serverURL,
                     reloadTrigger: reloadTrigger,
+                    hapticStrength: prefs.hapticStrength,
                     onStateChange: { loading, error in
                         isLoading = loading
                         errorReason = error
@@ -83,8 +84,11 @@ struct ConsoleScreen: View {
                     floatingMenuPill(in: geo.size)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .ignoresSafeArea()
         .statusBar(hidden: true)
+        .modifier(HideHomeIndicatorModifier())
         .confirmationDialog(
             ServerURLUtils.displayHost(serverURL),
             isPresented: $showMenuSheet,
@@ -195,17 +199,77 @@ struct ConsoleScreen: View {
     }
 }
 
-struct ConsoleWebView: UIViewRepresentable {
+private struct HideHomeIndicatorModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.persistentSystemOverlays(.hidden)
+        } else {
+            content
+        }
+    }
+}
+
+final class FullScreenWebViewController: UIViewController {
+    let webView: WKWebView
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+    }
+
+    override func viewWillTransition(
+        to size: CGSize,
+        with coordinator: UIViewControllerTransitionCoordinator
+    ) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { _ in
+            self.view.setNeedsLayout()
+            self.view.layoutIfNeeded()
+        }, completion: { _ in
+            // Force WKWebView to recompute CSS dvh/safe-area metrics after iOS rotation.
+            self.webView.evaluateJavaScript("window.dispatchEvent(new Event('resize'));", completionHandler: nil)
+        })
+    }
+}
+
+struct ConsoleWebView: UIViewControllerRepresentable {
     let serverURL: String
     let reloadTrigger: UUID
+    let hapticStrength: HapticStrength
     let onStateChange: (Bool, String?) -> Void
     let onOpenMenu: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(serverURL: serverURL, onStateChange: onStateChange, onOpenMenu: onOpenMenu)
+        Coordinator(
+            serverURL: serverURL,
+            hapticStrength: hapticStrength,
+            onStateChange: onStateChange,
+            onOpenMenu: onOpenMenu
+        )
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIViewController(context: Context) -> FullScreenWebViewController {
         let contentController = WKUserContentController()
         contentController.add(context.coordinator, name: "ma2Haptics")
 
@@ -233,11 +297,15 @@ struct ConsoleWebView: UIViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
-        webView.isOpaque = false
-        webView.backgroundColor = UIColor(red: 15/255, green: 15/255, blue: 15/255, alpha: 1)
-        webView.scrollView.backgroundColor = webView.backgroundColor
+        webView.isOpaque = true
+        webView.backgroundColor = .black
+        webView.underPageBackgroundColor = .black
+        webView.scrollView.backgroundColor = .black
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
+        webView.scrollView.contentInset = .zero
+        webView.scrollView.scrollIndicatorInsets = .zero
         webView.allowsBackForwardNavigationGestures = false
 
         // Two-finger long press opens the console menu cleanly without interfering with
@@ -253,19 +321,20 @@ struct ConsoleWebView: UIViewRepresentable {
         webView.addGestureRecognizer(twoFingerHold)
 
         context.coordinator.loadInitial(in: webView)
-        return webView
+        return FullScreenWebViewController(webView: webView)
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {
+    func updateUIViewController(_ uiViewController: FullScreenWebViewController, context: Context) {
+        context.coordinator.updateHapticStrength(hapticStrength)
         if context.coordinator.lastReloadTrigger != reloadTrigger {
             context.coordinator.lastReloadTrigger = reloadTrigger
-            context.coordinator.loadInitial(in: uiView)
+            context.coordinator.loadInitial(in: uiViewController.webView)
         }
     }
 
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
-        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "ma2Haptics")
-        uiView.stopLoading()
+    static func dismantleUIViewController(_ uiViewController: FullScreenWebViewController, coordinator: Coordinator) {
+        uiViewController.webView.configuration.userContentController.removeScriptMessageHandler(forName: "ma2Haptics")
+        uiViewController.webView.stopLoading()
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
@@ -273,29 +342,56 @@ struct ConsoleWebView: UIViewRepresentable {
         private let serverHost: String?
         private let onStateChange: (Bool, String?) -> Void
         private let onOpenMenu: () -> Void
-        private let lightGen = UIImpactFeedbackGenerator(style: .light)
-        private let tapGen = UIImpactFeedbackGenerator(style: .medium)
+        private var hapticStrength: HapticStrength
+        private var tickGen: UIImpactFeedbackGenerator?
+        private var tapGen: UIImpactFeedbackGenerator?
         private var lastTickAt: TimeInterval = 0
         var lastReloadTrigger: UUID?
 
         init(
             serverURL: String,
+            hapticStrength: HapticStrength,
             onStateChange: @escaping (Bool, String?) -> Void,
             onOpenMenu: @escaping () -> Void
         ) {
             self.serverURL = serverURL
             self.serverHost = ServerURLUtils.extractHost(serverURL)
+            self.hapticStrength = hapticStrength
             self.onStateChange = onStateChange
             self.onOpenMenu = onOpenMenu
             super.init()
-            lightGen.prepare()
-            tapGen.prepare()
+            rebuildGenerators()
+        }
+
+        func updateHapticStrength(_ next: HapticStrength) {
+            guard next != hapticStrength else { return }
+            hapticStrength = next
+            rebuildGenerators()
+        }
+
+        private func rebuildGenerators() {
+            if let ts = hapticStrength.tickStyle {
+                let g = UIImpactFeedbackGenerator(style: ts)
+                g.prepare()
+                tickGen = g
+            } else {
+                tickGen = nil
+            }
+            if let taps = hapticStrength.tapStyle {
+                let g = UIImpactFeedbackGenerator(style: taps)
+                g.prepare()
+                tapGen = g
+            } else {
+                tapGen = nil
+            }
         }
 
         @objc func handleTwoFingerHold(_ gesture: UILongPressGestureRecognizer) {
             guard gesture.state == .began else { return }
-            tapGen.impactOccurred(intensity: 0.9)
-            tapGen.prepare()
+            if let g = tapGen ?? (hapticStrength == .off ? nil : UIImpactFeedbackGenerator(style: .heavy)) {
+                g.impactOccurred(intensity: 1.0)
+                g.prepare()
+            }
             DispatchQueue.main.async {
                 self.onOpenMenu()
             }
@@ -319,14 +415,17 @@ struct ConsoleWebView: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == "ma2Haptics", let kind = message.body as? String else { return }
             if kind == "tick" {
+                guard let gen = tickGen else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                guard now - lastTickAt >= 0.035 else { return }
+                // Short guard (18ms) avoids double-throttling with web app's 35ms gate.
+                guard now - lastTickAt >= 0.018 else { return }
                 lastTickAt = now
-                lightGen.impactOccurred(intensity: 0.75)
-                lightGen.prepare()
+                gen.impactOccurred(intensity: 1.0)
+                gen.prepare()
             } else if kind == "tap" {
-                tapGen.impactOccurred(intensity: 1.0)
-                tapGen.prepare()
+                guard let gen = tapGen else { return }
+                gen.impactOccurred(intensity: 1.0)
+                gen.prepare()
             }
         }
 
