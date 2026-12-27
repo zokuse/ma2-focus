@@ -592,7 +592,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
 type MobilePosMakerMode = "wheel" | "xy";
 
 const ALIGN_STEPS = [
-  { id: 0, label: "Align", subLabel: "Off" },
+  { id: 0, label: "Align", subLabel: undefined },
   { id: 1, label: "Align <", subLabel: undefined },
   { id: 2, label: "Align >", subLabel: undefined },
   { id: 3, label: "Align ><", subLabel: undefined },
@@ -872,7 +872,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       return (
         <div className="flex h-full min-h-0 flex-col gap-1 overflow-hidden">
           {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
-          <div className="grid h-[34px] shrink-0 grid-cols-[1.22fr_0.9fr_0.58fr] gap-1.5">
+          <div className="grid h-[34px] shrink-0 grid-cols-[1.05fr_0.78fr_0.68fr] gap-1.5">
             <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-[#6b6314]/70 bg-[#0b0a07] p-0.5">
               {(["normal", "fine", "ultra"] as const).map((mode) => {
                 const active = bothResMatch(mode);
@@ -943,7 +943,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
         {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
-        <div className="grid h-[38px] shrink-0 grid-cols-[1.22fr_0.9fr_0.58fr] gap-1">
+        <div className="grid h-[38px] shrink-0 grid-cols-[1.05fr_0.78fr_0.68fr] gap-1">
           <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-[#6b6314]/70 bg-[#0b0a07] p-0.5">
             {(["normal", "fine", "ultra"] as const).map((mode) => {
               const active = bothResMatch(mode);
