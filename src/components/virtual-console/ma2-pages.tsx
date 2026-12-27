@@ -693,11 +693,17 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
   ) => (
     <>
       <div
-        className={`flex h-full w-full min-w-0 min-h-0 items-center justify-center ${
-          layout === "side" ? "flex-row gap-2.5" : "flex-col gap-1.5"
+        className={`flex w-full min-w-0 min-h-0 items-center justify-center ${
+          layout === "side" ? "h-full flex-row gap-2.5" : "flex-col gap-2"
         }`}
       >
-        <div className="flex min-h-0 min-w-0 h-full flex-1 items-center justify-center [container-type:size]">
+        <div
+          className={
+            layout === "side"
+              ? "flex h-full w-full min-h-0 min-w-0 flex-1 items-center justify-center [container-type:size]"
+              : "flex w-full items-center justify-center"
+          }
+        >
           <Ma2RotaryEncoder
             key={`pan-${ctrl.encoderResetNonce ?? 0}`}
             label="Pan"
@@ -730,11 +736,17 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         )}
       </div>
       <div
-        className={`flex h-full w-full min-w-0 min-h-0 items-center justify-center ${
-          layout === "side" ? "flex-row gap-2.5" : "flex-col gap-1.5"
+        className={`flex w-full min-w-0 min-h-0 items-center justify-center ${
+          layout === "side" ? "h-full flex-row gap-2.5" : "flex-col gap-2"
         }`}
       >
-        <div className="flex min-h-0 min-w-0 h-full flex-1 items-center justify-center [container-type:size]">
+        <div
+          className={
+            layout === "side"
+              ? "flex h-full w-full min-h-0 min-w-0 flex-1 items-center justify-center [container-type:size]"
+              : "flex w-full items-center justify-center"
+          }
+        >
           <Ma2RotaryEncoder
             key={`tilt-${ctrl.encoderResetNonce ?? 0}`}
             label="Tilt"
@@ -978,9 +990,9 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         <div className="flex flex-1 min-h-0 flex-col justify-center">
           {mobileMode === "wheel" ? (
             <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-3 px-1 py-1">
-              <div className="grid h-[240px] w-full grid-cols-2 items-center justify-items-center gap-2.5">
+              <div className="grid w-full grid-cols-2 items-center justify-items-center gap-3 px-1">
                 {renderPanTiltEncoders(
-                  "h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-w-[185px] max-h-[185px]",
+                  "w-full max-w-[190px] aspect-square",
                   "below",
                   true,
                 )}
