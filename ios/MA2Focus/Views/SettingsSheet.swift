@@ -21,7 +21,7 @@ struct SettingsSheet: View {
                     }
                 }
 
-                Section(footer: Text("Note: Keep the floating menu pill enabled to access Reload, Settings, or Switch Server quickly.")) {
+                Section(footer: Text("Tip: Hold 2 fingers anywhere on screen for 0.5s to open the console menu (Reload, Settings, Switch Server).")) {
                     EmptyView()
                 }
             }
@@ -34,6 +34,7 @@ struct SettingsSheet: View {
                 }
             }
         }
+        .navigationViewStyle(StackNavigationViewStyle())
         .preferredColorScheme(.dark)
     }
 }

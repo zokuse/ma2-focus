@@ -48,8 +48,8 @@ struct ConnectView: View {
                         recentCard
                     }
                 }
-                .padding(20)
-                .frame(maxWidth: 540)
+                .padding(UIDevice.current.userInterfaceIdiom == .pad ? 32 : 20)
+                .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 620 : 540)
                 .frame(maxWidth: .infinity)
             }
             .background(bg.ignoresSafeArea())
@@ -92,7 +92,7 @@ struct ConnectView: View {
                         .font(.title2.bold())
                         .foregroundColor(accent)
                 }
-                Text("iOS Companion Skeleton · grandMA2 onPC")
+                Text("iOS Companion · iPhone & iPad")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

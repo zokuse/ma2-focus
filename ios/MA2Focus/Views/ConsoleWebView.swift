@@ -13,6 +13,8 @@ struct ConsoleScreen: View {
     @State private var reloadTrigger = UUID()
     @State private var showMenuSheet = false
     @State private var showSettings = false
+    @State private var showGestureHint = false
+    @State private var didShowGestureHint = false
     @State private var pillPosition = CGPoint(x: 56, y: 54)
 
     var body: some View {
@@ -29,10 +31,37 @@ struct ConsoleScreen: View {
                         errorReason = error
                         if let error = error {
                             reconnectStatus = error
+                        } else if !loading && !prefs.showMenuButton && !didShowGestureHint {
+                            didShowGestureHint = true
+                            showGestureHint = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                                withAnimation(.easeOut(duration: 0.35)) {
+                                    showGestureHint = false
+                                }
+                            }
                         }
+                    },
+                    onOpenMenu: {
+                        showMenuSheet = true
                     }
                 )
                 .ignoresSafeArea()
+
+                if showGestureHint && !prefs.showMenuButton && errorReason == nil {
+                    VStack {
+                        Spacer()
+                        Text("Hold 2 fingers for menu")
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(.white.opacity(0.92))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(Color.black.opacity(0.76)))
+                            .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                            .padding(.bottom, 26)
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
 
                 if isLoading && errorReason == nil {
                     Color.black.opacity(0.65)
@@ -170,9 +199,10 @@ struct ConsoleWebView: UIViewRepresentable {
     let serverURL: String
     let reloadTrigger: UUID
     let onStateChange: (Bool, String?) -> Void
+    let onOpenMenu: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(serverURL: serverURL, onStateChange: onStateChange)
+        Coordinator(serverURL: serverURL, onStateChange: onStateChange, onOpenMenu: onOpenMenu)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -199,6 +229,7 @@ struct ConsoleWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.userContentController = contentController
         config.allowsInlineMediaPlayback = true
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
@@ -208,6 +239,18 @@ struct ConsoleWebView: UIViewRepresentable {
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsBackForwardNavigationGestures = false
+
+        // Two-finger long press opens the console menu cleanly without interfering with
+        // single-finger encoder drags or button holds.
+        let twoFingerHold = UILongPressGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTwoFingerHold(_:))
+        )
+        twoFingerHold.numberOfTouchesRequired = 2
+        twoFingerHold.minimumPressDuration = 0.55
+        twoFingerHold.cancelsTouchesInView = false
+        twoFingerHold.delegate = context.coordinator
+        webView.addGestureRecognizer(twoFingerHold)
 
         context.coordinator.loadInitial(in: webView)
         return webView
@@ -225,22 +268,44 @@ struct ConsoleWebView: UIViewRepresentable {
         uiView.stopLoading()
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         private let serverURL: String
         private let serverHost: String?
         private let onStateChange: (Bool, String?) -> Void
+        private let onOpenMenu: () -> Void
         private let lightGen = UIImpactFeedbackGenerator(style: .light)
         private let tapGen = UIImpactFeedbackGenerator(style: .medium)
         private var lastTickAt: TimeInterval = 0
         var lastReloadTrigger: UUID?
 
-        init(serverURL: String, onStateChange: @escaping (Bool, String?) -> Void) {
+        init(
+            serverURL: String,
+            onStateChange: @escaping (Bool, String?) -> Void,
+            onOpenMenu: @escaping () -> Void
+        ) {
             self.serverURL = serverURL
             self.serverHost = ServerURLUtils.extractHost(serverURL)
             self.onStateChange = onStateChange
+            self.onOpenMenu = onOpenMenu
             super.init()
             lightGen.prepare()
             tapGen.prepare()
+        }
+
+        @objc func handleTwoFingerHold(_ gesture: UILongPressGestureRecognizer) {
+            guard gesture.state == .began else { return }
+            tapGen.impactOccurred(intensity: 0.9)
+            tapGen.prepare()
+            DispatchQueue.main.async {
+                self.onOpenMenu()
+            }
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
         }
 
         func loadInitial(in webView: WKWebView) {
@@ -305,6 +370,11 @@ struct ConsoleWebView: UIViewRepresentable {
             let nsErr = error as NSError
             if nsErr.code == NSURLErrorCancelled { return }
             onStateChange(false, error.localizedDescription)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            // Auto-recover if iOS/iPadOS reclaims the WebView renderer process in the background.
+            loadInitial(in: webView)
         }
     }
 }

@@ -74,8 +74,8 @@ final class AppPrefs: ObservableObject {
         self.lastServerURL = defaults.string(forKey: Keys.lastURL)
         self.autoConnect = defaults.object(forKey: Keys.autoConnect) as? Bool ?? true
         self.keepScreenAwake = defaults.object(forKey: Keys.keepAwake) as? Bool ?? true
-        // Default ON for iOS skeleton since iPhone/iPad has no hardware Back button.
-        self.showMenuButton = defaults.object(forKey: Keys.showMenuButton) as? Bool ?? true
+        // Default OFF on iPhone/iPad: hold 2 fingers anywhere to open the console menu cleanly.
+        self.showMenuButton = defaults.object(forKey: Keys.showMenuButton) as? Bool ?? false
         let rawOrientation = defaults.string(forKey: Keys.orientation) ?? OrientationMode.auto.rawValue
         self.orientationMode = OrientationMode(rawValue: rawOrientation) ?? .auto
         self.recentServers = loadRecentServers()
