@@ -1421,22 +1421,49 @@ export function parseMa2AttributePresetType(
 export function parseMa2AttributeEncoderResolution(
   rawText: string,
 ): Ma2EncoderResolution | null {
+  const map = parseMa2AttributeEncoderResolutions(rawText);
+  const firstVal = Object.values(map)[0];
+  return firstVal ?? null;
+}
+
+/**
+ * Parses all attribute rows from `List Attribute *` (or single `List Attribute "<name>"`)
+ * into an uppercase-keyed map (e.g. `{ PAN: "fine", TILT: "normal" }`).
+ */
+export function parseMa2AttributeEncoderResolutions(
+  rawText: string,
+): Record<string, Ma2EncoderResolution> {
+  const out: Record<string, Ma2EncoderResolution> = {};
   const lines = rawText.replace(/\r/g, "\n").split("\n");
   const headerIdx = lines.findIndex((line) => /\bEncoderResolution\b/i.test(line));
-  if (headerIdx === -1) return null;
+  if (headerIdx === -1) return out;
   const header = lines[headerIdx];
   const colMatch = /\bEncoderResolution\b/i.exec(header);
-  if (!colMatch) return null;
-  const rowLine = lines
-    .slice(headerIdx + 1)
-    .find((line) => /^\s*Attribute\b/i.test(line));
-  if (!rowLine) return null;
-  const slice = rowLine.slice(colMatch.index).trim();
-  const token = slice.split(/\s+/)[0]?.toLowerCase();
-  if (token === "normal" || token === "fine" || token === "ultra") {
-    return token;
+  if (!colMatch) return out;
+
+  for (const rowLine of lines.slice(headerIdx + 1)) {
+    const attrMatch = /^\s*Attribute\s+\d+\s+(\S+)/i.exec(rowLine);
+    if (!attrMatch) continue;
+    const attrName = attrMatch[1].replace(/^"|"$/g, "").toUpperCase();
+    if (!attrName) continue;
+
+    let token: string | undefined = rowLine
+      .slice(colMatch.index)
+      .trim()
+      .split(/\s+/)[0]
+      ?.toLowerCase();
+    if (token !== "normal" && token !== "fine" && token !== "ultra") {
+      // Fallback when a wide column value shifts EncoderResolution left/right slightly.
+      const fallback = rowLine
+        .slice(Math.max(0, colMatch.index - 24))
+        .match(/\b(Normal|Fine|Ultra)\b/i);
+      token = fallback ? fallback[1].toLowerCase() : undefined;
+    }
+    if (token === "normal" || token === "fine" || token === "ultra") {
+      out[attrName] = token;
+    }
   }
-  return null;
+  return out;
 }
 
 /**

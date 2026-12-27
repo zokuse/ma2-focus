@@ -6,6 +6,7 @@ import {
   decodeFixtureDmx,
   findMatchingPresetName,
   parseMa2AttributeEncoderResolution,
+  parseMa2AttributeEncoderResolutions,
   parseMa2AttributePresetType,
   parseMa2ChannelFunctionRange,
   parseMa2ChannelFunctionsList,
@@ -346,6 +347,19 @@ test("parseMa2AttributePresetType, ChannelFunctions, and ChannelSets match real 
     "ultra",
   );
   assert.equal(parseMa2AttributeEncoderResolution("no header here"), null);
+
+  const multiAttrOut = [
+    "Executing : List Attribute *",
+    "            LibraryName  ScreenName  EncoderGrouping  Universal  IdentifiedAs         EncoderResolution  Color",
+    "Attribute 1 PAN          Pan                          Off        Position -> Pan      Fine               0 0 0",
+    "Attribute 2 TILT         Tilt                         Off        Position -> Tilt     Normal             0 0 0",
+    "Attribute 3 DIMMERCURVE  Curve                        Off        Dimmer -> DimmerCurve Ultra             0 0 0",
+  ].join("\n");
+  assert.deepEqual(parseMa2AttributeEncoderResolutions(multiAttrOut), {
+    PAN: "fine",
+    TILT: "normal",
+    DIMMERCURVE: "ultra",
+  });
 
   const cfOut = [
     "Executing : List",

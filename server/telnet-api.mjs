@@ -6,6 +6,7 @@ import path from "node:path";
 import { translateTelnetErrorToPlainLanguage } from "../src/lib/plain-error-messages.ts";
 import {
   parseMa2AttributeEncoderResolution,
+  parseMa2AttributeEncoderResolutions,
   parseMa2AttributePresetType,
   parseMa2ChannelFunctionRange,
   parseMa2ChannelFunctionsList,
@@ -1110,6 +1111,36 @@ export async function runShowfileSync() {
       const activePages = varRes.ok
         ? parseListVarPages(varRes.rawOutput ?? varRes.replyLine)
         : {};
+
+      // Always read fresh per-attribute EncoderResolution from grandMA2 (bypasses fixture-type cache
+      // so Re-sync reflects any Normal / Fine / Ultra changes made directly on the console).
+      try {
+        const resAll = await execTx("List Attribute *", { timeoutMs: 2500 });
+        if (resAll.ok && resAll.rawOutput) {
+          Object.assign(
+            encoderResolutions,
+            parseMa2AttributeEncoderResolutions(resAll.rawOutput),
+          );
+        }
+        if (!encoderResolutions.PAN || !encoderResolutions.TILT) {
+          for (const attr of ["Pan", "Tilt"]) {
+            const key = attr.toUpperCase();
+            if (encoderResolutions[key]) continue;
+            const r = await execTx(`List Attribute "${attr}"`, { timeoutMs: 1500 });
+            if (r.ok && r.rawOutput) {
+              const parsed = parseMa2AttributeEncoderResolution(r.rawOutput);
+              if (parsed) encoderResolutions[key] = parsed;
+            }
+          }
+        }
+        if (encoderResolutions.PAN || encoderResolutions.TILT) {
+          console.log(
+            `[SYNC] EncoderResolution: PAN=${encoderResolutions.PAN ?? "?"}, TILT=${encoderResolutions.TILT ?? "?"}`,
+          );
+        }
+      } catch {
+        // non-fatal best-effort metadata
+      }
 
       return {
         ok: true,
