@@ -1002,7 +1002,7 @@ namespace VirtualGrandMA2Tray
             public string Sha256Url;
         }
 
-        private string _appVersion = "v1.3.1";
+        private string _appVersion = "v1.4.0";
         private UpdateInfo _availableUpdate;
         private bool _checkingUpdates;
         private bool _updateBalloonShown;
@@ -1288,17 +1288,17 @@ namespace VirtualGrandMA2Tray
                 Assembly asm = Assembly.GetExecutingAssembly();
                 using (Stream s = asm.GetManifestResourceStream("Vma2Version.txt"))
                 {
-                    if (s == null) return "v1.3.1";
+                    if (s == null) return "v1.4.0";
                     using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
                     {
                         string ver = sr.ReadToEnd().Trim();
-                        return string.IsNullOrEmpty(ver) ? "v1.3.1" : ver;
+                        return string.IsNullOrEmpty(ver) ? "v1.4.0" : ver;
                     }
                 }
             }
             catch
             {
-                return "v1.3.1";
+                return "v1.4.0";
             }
         }
 
