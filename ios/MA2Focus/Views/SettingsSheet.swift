@@ -29,7 +29,7 @@ struct SettingsSheet: View {
                         if let style = prefs.hapticStrength.tickStyle {
                             let gen = UIImpactFeedbackGenerator(style: style)
                             gen.prepare()
-                            gen.impactOccurred(intensity: 1.0)
+                            gen.impactOccurred(intensity: prefs.hapticStrength.tickIntensity)
                         }
                     } label: {
                         Text("Test Haptic Feel")

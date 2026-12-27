@@ -388,8 +388,8 @@ struct ConsoleWebView: UIViewControllerRepresentable {
 
         @objc func handleTwoFingerHold(_ gesture: UILongPressGestureRecognizer) {
             guard gesture.state == .began else { return }
-            if let g = tapGen ?? (hapticStrength == .off ? nil : UIImpactFeedbackGenerator(style: .heavy)) {
-                g.impactOccurred(intensity: 1.0)
+            if let g = tapGen ?? (hapticStrength == .off ? nil : UIImpactFeedbackGenerator(style: .medium)) {
+                g.impactOccurred(intensity: hapticStrength == .off ? 0 : hapticStrength.tapIntensity)
                 g.prepare()
             }
             DispatchQueue.main.async {
@@ -417,14 +417,13 @@ struct ConsoleWebView: UIViewControllerRepresentable {
             if kind == "tick" {
                 guard let gen = tickGen else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                // Short guard (18ms) avoids double-throttling with web app's 35ms gate.
-                guard now - lastTickAt >= 0.018 else { return }
+                guard now - lastTickAt >= 0.045 else { return }
                 lastTickAt = now
-                gen.impactOccurred(intensity: 1.0)
+                gen.impactOccurred(intensity: hapticStrength.tickIntensity)
                 gen.prepare()
             } else if kind == "tap" {
                 guard let gen = tapGen else { return }
-                gen.impactOccurred(intensity: 1.0)
+                gen.impactOccurred(intensity: hapticStrength.tapIntensity)
                 gen.prepare()
             }
         }

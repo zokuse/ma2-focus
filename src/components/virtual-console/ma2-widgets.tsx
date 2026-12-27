@@ -97,7 +97,9 @@ export function Ma2KeyButton({
         }
         pointerIdRef.current = e.pointerId;
         setPressed(true);
-        triggerHapticTick();
+        if (typeof navigator !== "undefined" && navigator.vibrate) {
+          navigator.vibrate(10);
+        }
         onPress?.();
       }}
       onPointerUp={(e) => {
@@ -158,7 +160,8 @@ let lastHapticTickMs = 0;
 function triggerHapticTick() {
   if (typeof window === "undefined") return;
   const now = performance.now();
-  if (now - lastHapticTickMs < 35) return;
+  // Slightly wider spacing (~55ms) keeps rapid encoder spins crisp instead of buzzy.
+  if (now - lastHapticTickMs < 55) return;
   lastHapticTickMs = now;
   const bridge = (window as unknown as { MA2Haptics?: Ma2HapticsBridge }).MA2Haptics;
   if (bridge?.tick) {
