@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ma2KeyButton, type Ma2PageId } from "@/components/virtual-console/ma2-widgets";
 import {
   useIsPhoneLandscape,
@@ -44,9 +44,13 @@ export function Ma2LayoutViewPage({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null);
-  const [viewportSize, setViewportSize] = useState({ width: 960, height: 480 });
+  const [viewportSize, setViewportSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
 
-  useEffect(() => {
+  // Measure synchronously before paint so Layout View never flashes at a dummy 960x480 size.
+  useLayoutEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
     const updateSize = () => {
@@ -54,7 +58,9 @@ export function Ma2LayoutViewPage({
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
         setViewportSize((prev) =>
-          prev.width === w && prev.height === h ? prev : { width: w, height: h },
+          prev && prev.width === w && prev.height === h
+            ? prev
+            : { width: w, height: h },
         );
       }
     };
@@ -83,10 +89,13 @@ export function Ma2LayoutViewPage({
   // Auto Zoom-to-Fit: fill the viewport cleanly with tight, even tile spacing
   // and exact half-tile edge safety so nothing clips and no scrollbar appears at Fit (1x).
   const fittedStage = useMemo(() => {
+    if (!viewportSize) {
+      return { widthPx: 0, heightPx: 0, tilePx: 0 };
+    }
     const padX = isPhoneLandscape || isCompactPortrait ? 6 : 12;
     const padY = isPhoneLandscape || isCompactPortrait ? 6 : 10;
-    const availW = Math.max(220, viewportSize.width - padX * 2);
-    const availH = Math.max(160, viewportSize.height - padY * 2);
+    const availW = Math.max(120, viewportSize.width - padX * 2);
+    const availH = Math.max(100, viewportSize.height - padY * 2);
 
     const rawAspect =
       layoutAspectRatio && Number.isFinite(layoutAspectRatio)
@@ -129,8 +138,7 @@ export function Ma2LayoutViewPage({
   }, [
     layoutAspectRatio,
     fixtures,
-    viewportSize.height,
-    viewportSize.width,
+    viewportSize,
     isPhoneLandscape,
     isCompactPortrait,
   ]);
@@ -436,6 +444,7 @@ export function Ma2LayoutViewPage({
             }}
           />
         ) : null}
+      {viewportSize ? (
       <div
         ref={canvasRef}
         style={{
@@ -573,6 +582,7 @@ export function Ma2LayoutViewPage({
           );
         })}
       </div>
+      ) : null}
       </div>
 
       {/* Bottom Focus Quick Action Strip */}
