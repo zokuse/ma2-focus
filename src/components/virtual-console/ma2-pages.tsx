@@ -872,8 +872,8 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       return (
         <div className="flex h-full min-h-0 flex-col gap-1 overflow-hidden">
           {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
-          <div className="flex h-[34px] shrink-0 items-center gap-2">
-            <div className="grid h-full w-[172px] shrink-0 grid-cols-3 gap-0.5 rounded-[5px] border border-neutral-800 bg-[#0b0a07] p-0.5">
+          <div className="grid h-[34px] shrink-0 grid-cols-[1.22fr_0.9fr_0.58fr] gap-1.5">
+            <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-neutral-800 bg-[#0b0a07] p-0.5">
               {(["normal", "fine", "ultra"] as const).map((mode) => {
                 const active = bothResMatch(mode);
                 const lbl = mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
@@ -884,7 +884,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                     disabled={locked}
                     aria-pressed={active}
                     onClick={() => ctrl.onChangePrecision(mode, ["Pan", "Tilt"])}
-                    className={`h-full min-w-0 truncate rounded-[3px] border px-0.5 text-[10px] leading-none tracking-tight transition-colors ${
+                    className={`h-full min-w-0 truncate rounded-[3px] border px-0.5 text-[9.5px] leading-none tracking-tight transition-colors ${
                       locked
                         ? "cursor-not-allowed border-transparent text-neutral-600"
                         : active
@@ -897,8 +897,8 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 );
               })}
             </div>
-            {renderModeSwitch("h-full w-[138px] shrink-0")}
-            {renderAlignButton("ml-auto w-[92px] shrink-0")}
+            {renderModeSwitch("h-full")}
+            {renderAlignButton()}
           </div>
 
           {renderStatusStrip("h-[28px]")}
@@ -943,7 +943,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
         {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
-        <div className="grid h-[38px] shrink-0 grid-cols-[1.08fr_0.78fr_0.64fr] gap-1">
+        <div className="grid h-[38px] shrink-0 grid-cols-[1.22fr_0.9fr_0.58fr] gap-1">
           <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-neutral-800 bg-[#0b0a07] p-0.5">
             {(["normal", "fine", "ultra"] as const).map((mode) => {
               const active = bothResMatch(mode);
