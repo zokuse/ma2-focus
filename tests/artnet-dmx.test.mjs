@@ -5,6 +5,7 @@ import { ARTNET_OPCODE_DMX, parseArtDmxPacket } from "../server/artnet-listener.
 import {
   decodeFixtureDmx,
   findMatchingPresetName,
+  parseMa2AttributeEncoderResolution,
   parseMa2AttributePresetType,
   parseMa2ChannelFunctionRange,
   parseMa2ChannelFunctionsList,
@@ -335,6 +336,16 @@ test("parseMa2AttributePresetType, ChannelFunctions, and ChannelSets match real 
     "Attribute 2 DIMMERCURVE  Curve                        Off        Dimmer -> Curve  Normal             0 0 0",
   ].join("\n");
   assert.equal(parseMa2AttributePresetType(attrListOut), "DIMMER");
+  assert.equal(parseMa2AttributeEncoderResolution(attrListOut), "normal");
+  assert.equal(
+    parseMa2AttributeEncoderResolution(attrListOut.replace("Normal", "Fine")),
+    "fine",
+  );
+  assert.equal(
+    parseMa2AttributeEncoderResolution(attrListOut.replace("Normal", "Ultra")),
+    "ultra",
+  );
+  assert.equal(parseMa2AttributeEncoderResolution("no header here"), null);
 
   const cfOut = [
     "Executing : List",

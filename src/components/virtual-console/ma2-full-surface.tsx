@@ -35,6 +35,7 @@ import {
   decodeFixtureDmx,
   getFixtureKey,
   type FixtureLiveDmx,
+  type Ma2EncoderResolution,
   type RigFixture,
   type ShowfileData,
 } from "@/lib/showfile-store";
@@ -105,6 +106,9 @@ export function Ma2FullSurface({
   const [activePage, setActivePage] = useState<Ma2PageId>("pos-maker");
   const [maShift, setMaShift] = useState(false);
   const [precision, setPrecision] = useState<EncoderPrecision>("normal");
+  const [attrResolutions, setAttrResolutions] = useState<
+    Record<string, Ma2EncoderResolution>
+  >(() => loadInitialShowfile().encoderResolutions ?? {});
   const [alignMode, setAlignMode] = useState<number>(0);
   const [presetType, setPresetType] = useState("DIMMER");
   const [activeToggles, setActiveToggles] = useState<Record<string, boolean>>(
@@ -702,6 +706,10 @@ export function Ma2FullSurface({
               }>
             >)
           : undefined;
+      const fetchedEncoderResolutions =
+        data.encoderResolutions && typeof data.encoderResolutions === "object"
+          ? (data.encoderResolutions as Record<string, Ma2EncoderResolution>)
+          : undefined;
       const fetchedLayouts = (data.layouts ?? []) as Array<{
         id: number;
         name: string;
@@ -738,6 +746,13 @@ export function Ma2FullSurface({
           setProgrammerActiveKeys([]);
           setActiveGroupId(null);
           setAttrOffsets({});
+        }
+        if (fetchedEncoderResolutions) {
+          setAttrResolutions((curr) =>
+            showChanged
+              ? { ...fetchedEncoderResolutions }
+              : { ...curr, ...fetchedEncoderResolutions },
+          );
         }
 
         // Replace on confirmed success (even if empty on a new showfile); preserve on timeout/error
@@ -856,6 +871,9 @@ export function Ma2FullSurface({
           showfileName: nextShowfileName ?? prev.showfileName,
           syncedAt: new Date().toLocaleTimeString("id-ID", { hour12: false }),
           layouts: nextLayouts,
+          encoderResolutions:
+            fetchedEncoderResolutions ??
+            (showChanged ? undefined : prev.encoderResolutions),
           patchFixtures:
             fetchedPatchFixtures !== undefined
               ? fetchedPatchFixtures
@@ -1186,8 +1204,40 @@ export function Ma2FullSurface({
     maShift,
     onToggleMaShift: () => setMaShift((v) => !v),
     precision,
-    onChangePrecision: (next) => {
+    attrResolutions,
+    onChangePrecision: (next, targetAttrs) => {
+      const ma2Label =
+        next === "fine" ? "Fine" : next === "ultra" ? "Ultra" : "Normal";
       setPrecision(next);
+      const attrsToUpdate =
+        targetAttrs && targetAttrs.length > 0 ? targetAttrs : [];
+      if (attrsToUpdate.length > 0) {
+        setAttrResolutions((prev) => {
+          const updated = { ...prev };
+          for (const a of attrsToUpdate) {
+            updated[a.toUpperCase()] = next;
+          }
+          return updated;
+        });
+        for (const a of attrsToUpdate) {
+          void sendImmediate(
+            `${a} → ${ma2Label}`,
+            `Assign Attribute "${a}" /EncoderResolution=${ma2Label}`,
+          );
+        }
+      }
+    },
+    onSetAttrResolution: (attrName, mode) => {
+      const ma2Label =
+        mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
+      setAttrResolutions((prev) => ({
+        ...prev,
+        [attrName.toUpperCase()]: mode,
+      }));
+      void sendImmediate(
+        `${attrName} → ${ma2Label}`,
+        `Assign Attribute "${attrName}" /EncoderResolution=${ma2Label}`,
+      );
     },
     alignMode,
     onCycleAlign: () => {
@@ -1335,8 +1385,10 @@ export function Ma2FullSurface({
         ...(isPan ? { pan: nextVal } : {}),
         ...(isTilt ? { tilt: nextVal } : {}),
       }));
+      const effectiveRes =
+        attrResolutions[attrName.toUpperCase()] ?? precision;
       const clicks = deltaNorm * MA2_ENCODER_CLICKS_PER_REV;
-      const deltaUnits = clicks * getMa2EncoderClickUnits(attrName, precision);
+      const deltaUnits = clicks * getMa2EncoderClickUnits(attrName, effectiveRes);
       setAttrOffsets((prev) => ({
         ...prev,
         [offsetKey]: Math.round(

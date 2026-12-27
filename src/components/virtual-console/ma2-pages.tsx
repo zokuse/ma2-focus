@@ -24,7 +24,9 @@ export interface Ma2ConsoleController {
   maShift: boolean;
   onToggleMaShift: () => void;
   precision: EncoderPrecision;
-  onChangePrecision: (p: EncoderPrecision) => void;
+  attrResolutions?: Record<string, EncoderPrecision>;
+  onChangePrecision: (p: EncoderPrecision, targetAttrs?: string[]) => void;
+  onSetAttrResolution?: (attrName: string, mode: EncoderPrecision) => void;
   alignMode?: number;
   onCycleAlign?: () => void;
   presetType: string;
@@ -488,9 +490,9 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       {isPhonePortrait && !isPhoneLandscape ? (
         <div className="space-y-1.5">
           <div className="grid grid-cols-3 gap-1.5">
-            <Ma2KeyButton label="Normal" active={ctrl.precision === "normal"} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onChangePrecision("normal")} />
-            <Ma2KeyButton label="Fine" active={ctrl.precision === "fine"} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onChangePrecision("fine")} />
-            <Ma2KeyButton label="Ultra" active={ctrl.precision === "ultra"} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onChangePrecision("ultra")} />
+            <Ma2KeyButton label="Normal" active={ctrl.precision === "normal"} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onChangePrecision("normal", pageSlots.map((s) => s.attr))} />
+            <Ma2KeyButton label="Fine" active={ctrl.precision === "fine"} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onChangePrecision("fine", pageSlots.map((s) => s.attr))} />
+            <Ma2KeyButton label="Ultra" active={ctrl.precision === "ultra"} locked={locked} className="min-h-[40px]" onPress={() => ctrl.onChangePrecision("ultra", pageSlots.map((s) => s.attr))} />
           </div>
           <div className="grid grid-cols-4 gap-1.5">
             <Ma2KeyButton
@@ -526,9 +528,9 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               : "md:h-[11%] grid-cols-[repeat(6,1fr)_1.4fr_repeat(5,1fr)]"
           }`}
         >
-          <Ma2KeyButton label="Normal" active={ctrl.precision === "normal"} locked={locked} className="min-h-0" onPress={() => ctrl.onChangePrecision("normal")} />
-          <Ma2KeyButton label="Fine" active={ctrl.precision === "fine"} locked={locked} className="min-h-0" onPress={() => ctrl.onChangePrecision("fine")} />
-          <Ma2KeyButton label="Ultra" active={ctrl.precision === "ultra"} locked={locked} className="min-h-0" onPress={() => ctrl.onChangePrecision("ultra")} />
+          <Ma2KeyButton label="Normal" active={ctrl.precision === "normal"} locked={locked} className="min-h-0" onPress={() => ctrl.onChangePrecision("normal", pageSlots.map((s) => s.attr))} />
+          <Ma2KeyButton label="Fine" active={ctrl.precision === "fine"} locked={locked} className="min-h-0" onPress={() => ctrl.onChangePrecision("fine", pageSlots.map((s) => s.attr))} />
+          <Ma2KeyButton label="Ultra" active={ctrl.precision === "ultra"} locked={locked} className="min-h-0" onPress={() => ctrl.onChangePrecision("ultra", pageSlots.map((s) => s.attr))} />
           <Ma2KeyButton
             label="Esc"
             locked={locked}
@@ -622,54 +624,102 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         "TILT",
       );
 
-  const renderPanTiltEncoders = (encClassName: string) => (
+  const panRes: EncoderPrecision =
+    ctrl.attrResolutions?.PAN ?? ctrl.precision;
+  const tiltRes: EncoderPrecision =
+    ctrl.attrResolutions?.TILT ?? ctrl.precision;
+  const cycleRes = (mode: EncoderPrecision): EncoderPrecision =>
+    mode === "normal" ? "fine" : mode === "fine" ? "ultra" : "normal";
+  const resDisplayLabel = (mode: EncoderPrecision): string =>
+    mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
+  const bothResMatch = (mode: EncoderPrecision): boolean =>
+    panRes === mode && tiltRes === mode;
+
+  const renderResolutionPill = (
+    attrName: "Pan" | "Tilt",
+    mode: EncoderPrecision,
+    sizeClass = "h-[24px] px-3 text-[11px]",
+  ) => (
+    <button
+      type="button"
+      disabled={locked}
+      title={`${attrName} Encoder Resolution: ${resDisplayLabel(mode)} (tap to cycle)`}
+      onClick={() => ctrl.onSetAttrResolution?.(attrName, cycleRes(mode))}
+      className={`shrink-0 rounded-[5px] border font-mono font-semibold leading-none transition-colors ${sizeClass} ${
+        locked
+          ? "cursor-not-allowed border-neutral-800 bg-neutral-950 text-neutral-600"
+          : mode === "ultra"
+            ? "cursor-pointer border-[#fde047] bg-[#facc15] text-black shadow-[0_0_8px_rgba(250,204,21,0.35)]"
+            : mode === "fine"
+              ? "cursor-pointer border-[#f59e0b] bg-[#3b2506] text-[#fde047] hover:bg-[#4d3008]"
+              : "cursor-pointer border-[#6b6314] bg-[#14120c] text-[#f59e0b] hover:bg-[#1f1b10]"
+      }`}
+    >
+      {resDisplayLabel(mode)}
+    </button>
+  );
+
+  const renderPanTiltEncoders = (
+    encClassName: string,
+    pillSizeClass?: string,
+  ) => (
     <>
-      <Ma2RotaryEncoder
-        key={`pan-${ctrl.encoderResetNonce ?? 0}`}
-        label="Pan"
-        valueLabel={
-          panTilt.panLocked
-            ? "LOCKED"
-            : getEncoderDisplayValue("Pan", ctrl.attrOffsets?.Pan, focusedLive.dmx)
-        }
-        hintLabel={panPresetName}
-        value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
-        precision={ctrl.precision}
-        locked={locked || panTilt.panLocked}
-        className={encClassName}
-        onStep={(d, nextVal) => {
-          if (panTilt.panLocked) return;
-          const signed = d * (panTilt.panInverted ? -1 : 1);
-          ctrl.onEncoderStep("pan", "Pan", "Pan", signed, nextVal);
-        }}
-        onReset={() => {
-          if (panTilt.panLocked) return;
-          ctrl.onEncoderReset?.("pan", "Pan", "Pan");
-        }}
-      />
-      <Ma2RotaryEncoder
-        key={`tilt-${ctrl.encoderResetNonce ?? 0}`}
-        label="Tilt"
-        valueLabel={
-          panTilt.tiltLocked
-            ? "LOCKED"
-            : getEncoderDisplayValue("Tilt", ctrl.attrOffsets?.Tilt, focusedLive.dmx)
-        }
-        hintLabel={tiltPresetName}
-        value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
-        precision={ctrl.precision}
-        locked={locked || panTilt.tiltLocked}
-        className={encClassName}
-        onStep={(d, nextVal) => {
-          if (panTilt.tiltLocked) return;
-          const signed = d * (panTilt.tiltInverted ? -1 : 1);
-          ctrl.onEncoderStep("tilt", "Tilt", "Tilt", signed, nextVal);
-        }}
-        onReset={() => {
-          if (panTilt.tiltLocked) return;
-          ctrl.onEncoderReset?.("tilt", "Tilt", "Tilt");
-        }}
-      />
+      <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1.5">
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+          <Ma2RotaryEncoder
+            key={`pan-${ctrl.encoderResetNonce ?? 0}`}
+            label="Pan"
+            valueLabel={
+              panTilt.panLocked
+                ? "LOCKED"
+                : getEncoderDisplayValue("Pan", ctrl.attrOffsets?.Pan, focusedLive.dmx)
+            }
+            hintLabel={panPresetName}
+            value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
+            precision={panRes}
+            locked={locked || panTilt.panLocked}
+            className={encClassName}
+            onStep={(d, nextVal) => {
+              if (panTilt.panLocked) return;
+              const signed = d * (panTilt.panInverted ? -1 : 1);
+              ctrl.onEncoderStep("pan", "Pan", "Pan", signed, nextVal);
+            }}
+            onReset={() => {
+              if (panTilt.panLocked) return;
+              ctrl.onEncoderReset?.("pan", "Pan", "Pan");
+            }}
+          />
+        </div>
+        {renderResolutionPill("Pan", panRes, pillSizeClass)}
+      </div>
+      <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1.5">
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+          <Ma2RotaryEncoder
+            key={`tilt-${ctrl.encoderResetNonce ?? 0}`}
+            label="Tilt"
+            valueLabel={
+              panTilt.tiltLocked
+                ? "LOCKED"
+                : getEncoderDisplayValue("Tilt", ctrl.attrOffsets?.Tilt, focusedLive.dmx)
+            }
+            hintLabel={tiltPresetName}
+            value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
+            precision={tiltRes}
+            locked={locked || panTilt.tiltLocked}
+            className={encClassName}
+            onStep={(d, nextVal) => {
+              if (panTilt.tiltLocked) return;
+              const signed = d * (panTilt.tiltInverted ? -1 : 1);
+              ctrl.onEncoderStep("tilt", "Tilt", "Tilt", signed, nextVal);
+            }}
+            onReset={() => {
+              if (panTilt.tiltLocked) return;
+              ctrl.onEncoderReset?.("tilt", "Tilt", "Tilt");
+            }}
+          />
+        </div>
+        {renderResolutionPill("Tilt", tiltRes, pillSizeClass)}
+      </div>
     </>
   );
 
@@ -775,28 +825,28 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
     if (isPhoneLandscape) {
       return (
         <div className="flex h-full min-h-0 flex-col gap-1 overflow-hidden">
-          {/* Top strip: [Norm | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
-          <div className="grid h-[34px] shrink-0 grid-cols-[1.2fr_0.9fr_0.6fr] gap-1.5">
-            <div className="grid grid-cols-3 gap-1">
+          {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
+          <div className="grid h-[34px] shrink-0 grid-cols-[1.36fr_0.86fr_0.58fr] gap-1.5">
+            <div className="grid grid-cols-[1.22fr_0.9fr_0.88fr] gap-1">
               <Ma2KeyButton
-                label="Norm"
-                active={ctrl.precision === "normal"}
+                label="Normal"
+                active={bothResMatch("normal")}
                 locked={locked}
-                onPress={() => ctrl.onChangePrecision("normal")}
+                onPress={() => ctrl.onChangePrecision("normal", ["Pan", "Tilt"])}
                 className="min-h-0 h-full"
               />
               <Ma2KeyButton
                 label="Fine"
-                active={ctrl.precision === "fine"}
+                active={bothResMatch("fine")}
                 locked={locked}
-                onPress={() => ctrl.onChangePrecision("fine")}
+                onPress={() => ctrl.onChangePrecision("fine", ["Pan", "Tilt"])}
                 className="min-h-0 h-full"
               />
               <Ma2KeyButton
                 label="Ultra"
-                active={ctrl.precision === "ultra"}
+                active={bothResMatch("ultra")}
                 locked={locked}
-                onPress={() => ctrl.onChangePrecision("ultra")}
+                onPress={() => ctrl.onChangePrecision("ultra", ["Pan", "Tilt"])}
                 className="min-h-0 h-full"
               />
             </div>
@@ -811,7 +861,8 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             {mobileMode === "wheel" ? (
               <div className="grid h-full w-full grid-cols-2 items-center justify-items-center gap-3 px-2 py-1">
                 {renderPanTiltEncoders(
-                  "w-full max-w-[205px] max-h-full aspect-square",
+                  "h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-w-[205px] max-h-[205px]",
+                  "h-[22px] px-3 text-[10.5px]",
                 )}
               </div>
             ) : (
@@ -857,28 +908,28 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
     // Mobile Portrait (baseline Infinix Hot 50i 360x800 & Redmi Note 12 393x873)
     return (
       <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
-        {/* Top strip: [Norm | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
-        <div className="grid h-[38px] shrink-0 grid-cols-[1.22fr_0.9fr_0.58fr] gap-1">
-          <div className="grid grid-cols-3 gap-1">
+        {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
+        <div className="grid h-[38px] shrink-0 grid-cols-[1.38fr_0.84fr_0.58fr] gap-1">
+          <div className="grid grid-cols-[1.24fr_0.88fr_0.88fr] gap-1">
             <Ma2KeyButton
-              label="Norm"
-              active={ctrl.precision === "normal"}
+              label="Normal"
+              active={bothResMatch("normal")}
               locked={locked}
-              onPress={() => ctrl.onChangePrecision("normal")}
+              onPress={() => ctrl.onChangePrecision("normal", ["Pan", "Tilt"])}
               className="min-h-0 h-full"
             />
             <Ma2KeyButton
               label="Fine"
-              active={ctrl.precision === "fine"}
+              active={bothResMatch("fine")}
               locked={locked}
-              onPress={() => ctrl.onChangePrecision("fine")}
+              onPress={() => ctrl.onChangePrecision("fine", ["Pan", "Tilt"])}
               className="min-h-0 h-full"
             />
             <Ma2KeyButton
               label="Ultra"
-              active={ctrl.precision === "ultra"}
+              active={bothResMatch("ultra")}
               locked={locked}
-              onPress={() => ctrl.onChangePrecision("ultra")}
+              onPress={() => ctrl.onChangePrecision("ultra", ["Pan", "Tilt"])}
               className="min-h-0 h-full"
             />
           </div>
@@ -892,9 +943,10 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         <div className="flex flex-1 min-h-0 flex-col justify-center">
           {mobileMode === "wheel" ? (
             <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-3 px-1 py-1">
-              <div className="grid w-full grid-cols-2 items-center justify-items-center gap-2.5">
+              <div className="grid h-[240px] w-full grid-cols-2 items-center justify-items-center gap-2.5">
                 {renderPanTiltEncoders(
-                  "w-full max-w-[185px] max-h-[205px]",
+                  "h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-w-[185px] max-h-[185px]",
+                  "h-[26px] px-3.5 text-[11px]",
                 )}
               </div>
               <p className="text-[11px] text-neutral-400">
@@ -949,74 +1001,84 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         <div className="grid grid-cols-3 md:grid-cols-1 md:grid-rows-3 gap-1.5 md:gap-1">
           <Ma2KeyButton
             label="Normal"
-            active={ctrl.precision === "normal"}
+            active={bothResMatch("normal")}
             locked={locked}
             className="min-h-[42px] md:min-h-0"
-            onPress={() => ctrl.onChangePrecision("normal")}
+            onPress={() => ctrl.onChangePrecision("normal", ["Pan", "Tilt"])}
           />
           <Ma2KeyButton
             label="Fine"
-            active={ctrl.precision === "fine"}
+            active={bothResMatch("fine")}
             locked={locked}
             className="min-h-[42px] md:min-h-0"
-            onPress={() => ctrl.onChangePrecision("fine")}
+            onPress={() => ctrl.onChangePrecision("fine", ["Pan", "Tilt"])}
           />
           <Ma2KeyButton
             label="Ultra"
-            active={ctrl.precision === "ultra"}
+            active={bothResMatch("ultra")}
             locked={locked}
             className="min-h-[42px] md:min-h-0"
-            onPress={() => ctrl.onChangePrecision("ultra")}
+            onPress={() => ctrl.onChangePrecision("ultra", ["Pan", "Tilt"])}
           />
         </div>
 
-        <div className="grid grid-cols-2 items-center justify-items-center gap-3 md:gap-4 px-2 md:px-8">
-          <Ma2RotaryEncoder
-            key={`desktop-pan-${ctrl.encoderResetNonce ?? 0}`}
-            label="Pan"
-            valueLabel={
-              panTilt.panLocked
-                ? "LOCKED"
-                : getEncoderDisplayValue("Pan", ctrl.attrOffsets?.Pan, focusedLive.dmx)
-            }
-            hintLabel={panPresetName}
-            value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
-            precision={ctrl.precision}
-            locked={locked || panTilt.panLocked}
-            className="h-[140px] md:h-full max-h-[210px]"
-            onStep={(d, nextVal) => {
-              if (panTilt.panLocked) return;
-              const signed = d * (panTilt.panInverted ? -1 : 1);
-              ctrl.onEncoderStep("pan", "Pan", "Pan", signed, nextVal);
-            }}
-            onReset={() => {
-              if (panTilt.panLocked) return;
-              ctrl.onEncoderReset?.("pan", "Pan", "Pan");
-            }}
-          />
-          <Ma2RotaryEncoder
-            key={`desktop-tilt-${ctrl.encoderResetNonce ?? 0}`}
-            label="Tilt"
-            valueLabel={
-              panTilt.tiltLocked
-                ? "LOCKED"
-                : getEncoderDisplayValue("Tilt", ctrl.attrOffsets?.Tilt, focusedLive.dmx)
-            }
-            hintLabel={tiltPresetName}
-            value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
-            precision={ctrl.precision}
-            locked={locked || panTilt.tiltLocked}
-            className="h-[140px] md:h-full max-h-[210px]"
-            onStep={(d, nextVal) => {
-              if (panTilt.tiltLocked) return;
-              const signed = d * (panTilt.tiltInverted ? -1 : 1);
-              ctrl.onEncoderStep("tilt", "Tilt", "Tilt", signed, nextVal);
-            }}
-            onReset={() => {
-              if (panTilt.tiltLocked) return;
-              ctrl.onEncoderReset?.("tilt", "Tilt", "Tilt");
-            }}
-          />
+        <div className="grid h-full min-h-0 grid-cols-2 items-center justify-items-center gap-3 md:gap-4 px-2 md:px-8">
+          <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1">
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+              <Ma2RotaryEncoder
+                key={`desktop-pan-${ctrl.encoderResetNonce ?? 0}`}
+                label="Pan"
+                valueLabel={
+                  panTilt.panLocked
+                    ? "LOCKED"
+                    : getEncoderDisplayValue("Pan", ctrl.attrOffsets?.Pan, focusedLive.dmx)
+                }
+                hintLabel={panPresetName}
+                value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
+                precision={panRes}
+                locked={locked || panTilt.panLocked}
+                className="h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-h-[200px] max-w-[200px]"
+                onStep={(d, nextVal) => {
+                  if (panTilt.panLocked) return;
+                  const signed = d * (panTilt.panInverted ? -1 : 1);
+                  ctrl.onEncoderStep("pan", "Pan", "Pan", signed, nextVal);
+                }}
+                onReset={() => {
+                  if (panTilt.panLocked) return;
+                  ctrl.onEncoderReset?.("pan", "Pan", "Pan");
+                }}
+              />
+            </div>
+            {renderResolutionPill("Pan", panRes, "h-[22px] px-3 text-[10.5px]")}
+          </div>
+          <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1">
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+              <Ma2RotaryEncoder
+                key={`desktop-tilt-${ctrl.encoderResetNonce ?? 0}`}
+                label="Tilt"
+                valueLabel={
+                  panTilt.tiltLocked
+                    ? "LOCKED"
+                    : getEncoderDisplayValue("Tilt", ctrl.attrOffsets?.Tilt, focusedLive.dmx)
+                }
+                hintLabel={tiltPresetName}
+                value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
+                precision={tiltRes}
+                locked={locked || panTilt.tiltLocked}
+                className="h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-h-[200px] max-w-[200px]"
+                onStep={(d, nextVal) => {
+                  if (panTilt.tiltLocked) return;
+                  const signed = d * (panTilt.tiltInverted ? -1 : 1);
+                  ctrl.onEncoderStep("tilt", "Tilt", "Tilt", signed, nextVal);
+                }}
+                onReset={() => {
+                  if (panTilt.tiltLocked) return;
+                  ctrl.onEncoderReset?.("tilt", "Tilt", "Tilt");
+                }}
+              />
+            </div>
+            {renderResolutionPill("Tilt", tiltRes, "h-[22px] px-3 text-[10.5px]")}
+          </div>
         </div>
 
         <div className="grid grid-cols-3 md:grid-cols-1 md:grid-rows-3 gap-1.5 md:gap-1">

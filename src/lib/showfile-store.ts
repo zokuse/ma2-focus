@@ -246,6 +246,8 @@ export interface ShowGroupItem {
   fixtureKeys?: string[];
 }
 
+export type Ma2EncoderResolution = "normal" | "fine" | "ultra";
+
 export interface ShowfileData {
   source: "default" | "telnet" | "xml" | "manual";
   showfileName?: string;
@@ -257,6 +259,8 @@ export interface ShowfileData {
   positionPresets: ShowPresetItem[];
   /** Stored presets per PresetType tab (pools 1..6) for live preset-name hints on all encoder tabs. */
   presetsByTab?: Partial<Record<Ma2PresetTab, ShowPresetItem[]>>;
+  /** Per-attribute encoder resolution synced from grandMA2 `List Attribute` (e.g. `{ PAN: "fine", TILT: "normal" }`). */
+  encoderResolutions?: Record<string, Ma2EncoderResolution>;
 }
 
 export function createEmptyPositionPresets(count = 120): ShowPresetItem[] {
@@ -1407,6 +1411,31 @@ export function parseMa2AttributePresetType(
   }
   if (upper === "SHAPERS") return "BEAM";
   if (upper === "VIDEO") return "CONTROL";
+  return null;
+}
+
+/**
+ * Parses the exact grandMA2 EncoderResolution (`Normal` / `Fine` / `Ultra`)
+ * from `List Attribute "<name>"` output.
+ */
+export function parseMa2AttributeEncoderResolution(
+  rawText: string,
+): Ma2EncoderResolution | null {
+  const lines = rawText.replace(/\r/g, "\n").split("\n");
+  const headerIdx = lines.findIndex((line) => /\bEncoderResolution\b/i.test(line));
+  if (headerIdx === -1) return null;
+  const header = lines[headerIdx];
+  const colMatch = /\bEncoderResolution\b/i.exec(header);
+  if (!colMatch) return null;
+  const rowLine = lines
+    .slice(headerIdx + 1)
+    .find((line) => /^\s*Attribute\b/i.test(line));
+  if (!rowLine) return null;
+  const slice = rowLine.slice(colMatch.index).trim();
+  const token = slice.split(/\s+/)[0]?.toLowerCase();
+  if (token === "normal" || token === "fine" || token === "ultra") {
+    return token;
+  }
   return null;
 }
 

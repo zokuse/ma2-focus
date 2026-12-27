@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { translateTelnetErrorToPlainLanguage } from "../src/lib/plain-error-messages.ts";
 import {
+  parseMa2AttributeEncoderResolution,
   parseMa2AttributePresetType,
   parseMa2ChannelFunctionRange,
   parseMa2ChannelFunctionsList,
@@ -445,6 +446,7 @@ export async function runShowfileSync() {
       let layoutsOk = false;
       let groupsOk = false;
       let presetsOk = false;
+      const encoderResolutions = {};
 
       // Query Layout 1 only (single-layout sync keeps responses fast on grandMA2).
       const layListRes = ensureAlive(await execTx("List Layout 1", 2500));
@@ -536,6 +538,7 @@ export async function runShowfileSync() {
               let cachedFtHits = 0;
               let cachedOffsetHits = 0;
               const attrPresetCache = new Map();
+              const attrResCache = new Map();
               const isContinuousAttr = (a) =>
                 a === "PAN" ||
                 a === "TILT" ||
@@ -688,6 +691,14 @@ export async function runShowfileSync() {
                             : null;
                         attrPresetCache.set(attrDef.attr, exactPt);
                         if (exactPt) attrDef.preset = exactPt;
+                        const exactRes =
+                          ptRes.ok && ptRes.rawOutput
+                            ? parseMa2AttributeEncoderResolution(ptRes.rawOutput)
+                            : null;
+                        attrResCache.set(attrDef.attr.toUpperCase(), exactRes);
+                        if (exactRes) {
+                          encoderResolutions[attrDef.attr.toUpperCase()] = exactRes;
+                        }
                       }
 
                       // 2. Read built-in ChannelSets (e.g. COLOR1: open, red, green...) for discrete attributes
@@ -1119,6 +1130,7 @@ export async function runShowfileSync() {
         presetsByTab,
         layouts,
         activePages,
+        ...(Object.keys(encoderResolutions).length > 0 ? { encoderResolutions } : {}),
       };
     } catch (err) {
       if (err instanceof Error && err.message === "DISCONNECTED_MID_SYNC") {
