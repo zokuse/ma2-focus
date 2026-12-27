@@ -192,7 +192,7 @@ server.listen(port, host, () => {
       discoveryHandle = startLanDiscovery({
         httpPort: port,
         discoveryPort,
-        appVersion: process.env.VMA2_APP_VERSION || "1.4.0",
+        appVersion: process.env.VMA2_APP_VERSION || "1.4.1",
         authRequired: Boolean((process.env.VMA2_API_TOKEN || "").trim()),
       });
     }
