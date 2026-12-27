@@ -97,9 +97,7 @@ export function Ma2KeyButton({
         }
         pointerIdRef.current = e.pointerId;
         setPressed(true);
-        if (typeof navigator !== "undefined" && navigator.vibrate) {
-          navigator.vibrate(10);
-        }
+        triggerHapticTick();
         onPress?.();
       }}
       onPointerUp={(e) => {
