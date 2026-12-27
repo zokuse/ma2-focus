@@ -872,8 +872,8 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       return (
         <div className="flex h-full min-h-0 flex-col gap-1 overflow-hidden">
           {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
-          <div className="grid h-[34px] shrink-0 grid-cols-[1.05fr_0.78fr_0.68fr] gap-1.5">
-            <div className="grid grid-cols-3 gap-1">
+          <div className="flex h-[34px] shrink-0 items-center gap-2">
+            <div className="grid h-full w-[178px] shrink-0 grid-cols-3 gap-1">
               <Ma2KeyButton
                 label="Normal"
                 active={bothResMatch("normal")}
@@ -896,8 +896,8 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 className="min-h-0 h-full"
               />
             </div>
-            {renderModeSwitch("h-full")}
-            {renderAlignButton()}
+            {renderModeSwitch("h-full w-[138px] shrink-0")}
+            {renderAlignButton("ml-auto w-[92px] shrink-0")}
           </div>
 
           {renderStatusStrip("h-[28px]")}
