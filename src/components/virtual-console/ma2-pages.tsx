@@ -301,7 +301,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               <div
                 key={`empty-${idx}`}
                 className={`flex w-full items-center justify-center ${
-                  isPhoneLandscape ? "h-full max-h-[155px]" : "h-[145px] md:h-full"
+                  isPhoneLandscape ? "h-full max-h-[210px]" : "h-[145px] md:h-full"
                 }`}
               >
                 <Ma2RotaryEncoder
@@ -315,7 +315,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                   locked={locked}
                   className={
                     isPhoneLandscape
-                      ? "h-full max-h-[155px] aspect-square"
+                      ? "h-full max-h-[210px] aspect-square"
                       : "h-full max-h-[240px]"
                   }
                   onStep={() => {}}
@@ -368,7 +368,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             <div
               key={`${effectivePresetType}-${safePage}-${slot.attr}-${idx}`}
               className={`flex w-full items-center justify-center ${
-                isPhoneLandscape ? "h-full max-h-[155px]" : "h-[145px] md:h-full"
+                isPhoneLandscape ? "h-full max-h-[210px]" : "h-[145px] md:h-full"
               }`}
             >
               <Ma2RotaryEncoder
@@ -399,7 +399,7 @@ export function Ma2EncoderPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 locked={locked || axisLocked}
                 className={
                   isPhoneLandscape
-                    ? "h-full max-h-[155px] aspect-square"
+                    ? "h-full max-h-[210px] aspect-square"
                     : "h-full max-h-[240px]"
                 }
                 onStep={(d, next) =>

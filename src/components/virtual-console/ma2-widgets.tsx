@@ -830,7 +830,7 @@ export function Ma2MobileNav({
       aria-label="Navigasi Fokus Mobile"
       className="ma2-mobile-nav-wrap safe-px safe-pt flex md:hidden w-full items-center gap-1 border-b border-neutral-900 bg-[#050507] pb-1.5"
     >
-      <div className="grid flex-1 grid-cols-4 gap-1">
+      <div className="grid flex-1 grid-cols-4 gap-0.5 sm:gap-1">
         {FOCUS_TABS.map((tab) => {
           const isActive = activePage === tab.id;
           return (
@@ -838,7 +838,7 @@ export function Ma2MobileNav({
               key={tab.id}
               type="button"
               onClick={() => onSelectPage(tab.id)}
-              className={`min-h-[40px] rounded-[5px] border px-1 text-[11px] font-semibold leading-tight transition-colors ${
+              className={`min-h-[40px] truncate rounded-[5px] border px-0.5 sm:px-1 text-[10.5px] sm:text-[11px] font-semibold leading-tight transition-colors ${
                 isActive
                   ? "border-[#fde047] bg-[#facc15] text-black"
                   : "border-[#6b6314] bg-[#1d1c05] text-[#f59e0b]"
