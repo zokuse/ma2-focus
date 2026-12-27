@@ -628,44 +628,78 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
     ctrl.attrResolutions?.PAN ?? ctrl.precision;
   const tiltRes: EncoderPrecision =
     ctrl.attrResolutions?.TILT ?? ctrl.precision;
-  const cycleRes = (mode: EncoderPrecision): EncoderPrecision =>
-    mode === "normal" ? "fine" : mode === "fine" ? "ultra" : "normal";
-  const resDisplayLabel = (mode: EncoderPrecision): string =>
-    mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
   const bothResMatch = (mode: EncoderPrecision): boolean =>
     panRes === mode && tiltRes === mode;
 
-  const renderResolutionPill = (
+  const RES_OPTIONS: ReadonlyArray<{ id: EncoderPrecision; label: string }> = [
+    { id: "normal", label: "Normal" },
+    { id: "fine", label: "Fine" },
+    { id: "ultra", label: "Ultra" },
+  ];
+
+  const renderResolutionStack = (
     attrName: "Pan" | "Tilt",
-    mode: EncoderPrecision,
-    sizeClass = "h-[24px] px-3 text-[11px]",
+    activeMode: EncoderPrecision,
+    orientation: "vertical" | "horizontal" = "vertical",
+    compact = false,
   ) => (
-    <button
-      type="button"
-      disabled={locked}
-      title={`${attrName} Encoder Resolution: ${resDisplayLabel(mode)} (tap to cycle)`}
-      onClick={() => ctrl.onSetAttrResolution?.(attrName, cycleRes(mode))}
-      className={`shrink-0 rounded-[5px] border font-mono font-semibold leading-none transition-colors ${sizeClass} ${
-        locked
-          ? "cursor-not-allowed border-neutral-800 bg-neutral-950 text-neutral-600"
-          : mode === "ultra"
-            ? "cursor-pointer border-[#fde047] bg-[#facc15] text-black shadow-[0_0_8px_rgba(250,204,21,0.35)]"
-            : mode === "fine"
-              ? "cursor-pointer border-[#f59e0b] bg-[#3b2506] text-[#fde047] hover:bg-[#4d3008]"
-              : "cursor-pointer border-[#6b6314] bg-[#14120c] text-[#f59e0b] hover:bg-[#1f1b10]"
+    <div
+      role="group"
+      aria-label={`${attrName} Encoder Resolution`}
+      className={`flex shrink-0 rounded-[6px] border border-[#6b6314]/85 bg-[#0e0d09] p-1 gap-0.5 ${
+        orientation === "vertical"
+          ? compact
+            ? "w-[62px] flex-col"
+            : "w-[70px] flex-col"
+          : "w-full max-w-[180px] flex-row"
       }`}
     >
-      {resDisplayLabel(mode)}
-    </button>
+      {RES_OPTIONS.map((opt) => {
+        const isActive = opt.id === activeMode;
+        const activeCls =
+          opt.id === "ultra"
+            ? "border-[#fde047] bg-[#facc15] font-bold text-black shadow-[0_0_8px_rgba(250,204,21,0.3)]"
+            : "border-[#f59e0b]/80 bg-[#3b2506] font-bold text-[#fde047]";
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            disabled={locked}
+            aria-pressed={isActive}
+            onClick={() => ctrl.onSetAttrResolution?.(attrName, opt.id)}
+            className={`rounded-[4px] border font-mono leading-none transition-colors ${
+              orientation === "vertical"
+                ? compact
+                  ? "h-[28px] w-full text-[10.5px]"
+                  : "h-[30px] w-full text-[11px]"
+                : "h-[26px] flex-1 min-w-0 px-0.5 text-[10px]"
+            } ${
+              locked
+                ? "cursor-not-allowed border-transparent text-neutral-600"
+                : isActive
+                  ? `cursor-pointer ${activeCls}`
+                  : "cursor-pointer border-transparent text-neutral-400 hover:bg-[#1a160c] hover:text-amber-200"
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
   );
 
   const renderPanTiltEncoders = (
     encClassName: string,
-    pillSizeClass?: string,
+    layout: "side" | "below" = "side",
+    compact = false,
   ) => (
     <>
-      <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1.5">
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+      <div
+        className={`flex h-full w-full min-w-0 min-h-0 items-center justify-center ${
+          layout === "side" ? "flex-row gap-2.5" : "flex-col gap-1.5"
+        }`}
+      >
+        <div className="flex min-h-0 min-w-0 h-full flex-1 items-center justify-center [container-type:size]">
           <Ma2RotaryEncoder
             key={`pan-${ctrl.encoderResetNonce ?? 0}`}
             label="Pan"
@@ -690,10 +724,19 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             }}
           />
         </div>
-        {renderResolutionPill("Pan", panRes, pillSizeClass)}
+        {renderResolutionStack(
+          "Pan",
+          panRes,
+          layout === "side" ? "vertical" : "horizontal",
+          compact,
+        )}
       </div>
-      <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1.5">
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+      <div
+        className={`flex h-full w-full min-w-0 min-h-0 items-center justify-center ${
+          layout === "side" ? "flex-row gap-2.5" : "flex-col gap-1.5"
+        }`}
+      >
+        <div className="flex min-h-0 min-w-0 h-full flex-1 items-center justify-center [container-type:size]">
           <Ma2RotaryEncoder
             key={`tilt-${ctrl.encoderResetNonce ?? 0}`}
             label="Tilt"
@@ -718,7 +761,12 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             }}
           />
         </div>
-        {renderResolutionPill("Tilt", tiltRes, pillSizeClass)}
+        {renderResolutionStack(
+          "Tilt",
+          tiltRes,
+          layout === "side" ? "vertical" : "horizontal",
+          compact,
+        )}
       </div>
     </>
   );
@@ -861,8 +909,9 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
             {mobileMode === "wheel" ? (
               <div className="grid h-full w-full grid-cols-2 items-center justify-items-center gap-3 px-2 py-1">
                 {renderPanTiltEncoders(
-                  "h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-w-[205px] max-h-[205px]",
-                  "h-[22px] px-3 text-[10.5px]",
+                  "h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-w-[215px] max-h-[215px]",
+                  "side",
+                  true,
                 )}
               </div>
             ) : (
@@ -946,7 +995,8 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
               <div className="grid h-[240px] w-full grid-cols-2 items-center justify-items-center gap-2.5">
                 {renderPanTiltEncoders(
                   "h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-w-[185px] max-h-[185px]",
-                  "h-[26px] px-3.5 text-[11px]",
+                  "below",
+                  true,
                 )}
               </div>
               <p className="text-[11px] text-neutral-400">
@@ -1022,9 +1072,9 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
           />
         </div>
 
-        <div className="grid h-full min-h-0 grid-cols-2 items-center justify-items-center gap-3 md:gap-4 px-2 md:px-8">
-          <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1">
-            <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+        <div className="grid h-full min-h-0 grid-cols-2 items-center justify-items-center gap-3 md:gap-5 px-2 md:px-4">
+          <div className="flex h-full w-full min-w-0 min-h-0 flex-row items-center justify-center gap-2.5">
+            <div className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center [container-type:size]">
               <Ma2RotaryEncoder
                 key={`desktop-pan-${ctrl.encoderResetNonce ?? 0}`}
                 label="Pan"
@@ -1037,7 +1087,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 value={encoderValues["pan"] ?? (panTilt.pan + 1) / 2}
                 precision={panRes}
                 locked={locked || panTilt.panLocked}
-                className="h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-h-[200px] max-w-[200px]"
+                className="h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-h-[210px] max-w-[210px]"
                 onStep={(d, nextVal) => {
                   if (panTilt.panLocked) return;
                   const signed = d * (panTilt.panInverted ? -1 : 1);
@@ -1049,10 +1099,10 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 }}
               />
             </div>
-            {renderResolutionPill("Pan", panRes, "h-[22px] px-3 text-[10.5px]")}
+            {renderResolutionStack("Pan", panRes, "vertical", false)}
           </div>
-          <div className="flex h-full w-full min-w-0 min-h-0 flex-col items-center justify-center gap-1">
-            <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+          <div className="flex h-full w-full min-w-0 min-h-0 flex-row items-center justify-center gap-2.5">
+            <div className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center [container-type:size]">
               <Ma2RotaryEncoder
                 key={`desktop-tilt-${ctrl.encoderResetNonce ?? 0}`}
                 label="Tilt"
@@ -1065,7 +1115,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 value={encoderValues["tilt"] ?? (panTilt.tilt + 1) / 2}
                 precision={tiltRes}
                 locked={locked || panTilt.tiltLocked}
-                className="h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-h-[200px] max-w-[200px]"
+                className="h-[min(96cqw,96cqh)] w-[min(96cqw,96cqh)] max-h-[210px] max-w-[210px]"
                 onStep={(d, nextVal) => {
                   if (panTilt.tiltLocked) return;
                   const signed = d * (panTilt.tiltInverted ? -1 : 1);
@@ -1077,7 +1127,7 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
                 }}
               />
             </div>
-            {renderResolutionPill("Tilt", tiltRes, "h-[22px] px-3 text-[10.5px]")}
+            {renderResolutionStack("Tilt", tiltRes, "vertical", false)}
           </div>
         </div>
 
