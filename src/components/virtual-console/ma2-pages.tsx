@@ -873,29 +873,28 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
         <div className="flex h-full min-h-0 flex-col gap-1 overflow-hidden">
           {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
           <div className="grid h-[34px] shrink-0 grid-cols-[1.05fr_0.78fr_0.68fr] gap-1.5">
-            <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-[#6b6314]/70 bg-[#0b0a07] p-0.5">
-              {(["normal", "fine", "ultra"] as const).map((mode) => {
-                const active = bothResMatch(mode);
-                const lbl = mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    disabled={locked}
-                    aria-pressed={active}
-                    onClick={() => ctrl.onChangePrecision(mode, ["Pan", "Tilt"])}
-                    className={`h-full min-w-0 truncate rounded-[3px] border px-0.5 text-[9.5px] leading-none tracking-tight transition-colors ${
-                      locked
-                        ? "cursor-not-allowed border-transparent text-neutral-600"
-                        : active
-                          ? "cursor-pointer border-[#f59e0b]/75 bg-[#3b2506] font-semibold text-[#fde047]"
-                          : "cursor-pointer border-transparent font-medium text-neutral-400 hover:bg-[#1a160c] hover:text-amber-200"
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-3 gap-1">
+              <Ma2KeyButton
+                label="Normal"
+                active={bothResMatch("normal")}
+                locked={locked}
+                onPress={() => ctrl.onChangePrecision("normal", ["Pan", "Tilt"])}
+                className="min-h-0 h-full"
+              />
+              <Ma2KeyButton
+                label="Fine"
+                active={bothResMatch("fine")}
+                locked={locked}
+                onPress={() => ctrl.onChangePrecision("fine", ["Pan", "Tilt"])}
+                className="min-h-0 h-full"
+              />
+              <Ma2KeyButton
+                label="Ultra"
+                active={bothResMatch("ultra")}
+                locked={locked}
+                onPress={() => ctrl.onChangePrecision("ultra", ["Pan", "Tilt"])}
+                className="min-h-0 h-full"
+              />
             </div>
             {renderModeSwitch("h-full")}
             {renderAlignButton()}
@@ -944,29 +943,28 @@ export function Ma2PosMakerPage({ ctrl }: { ctrl: Ma2ConsoleController }) {
       <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-hidden">
         {/* Top strip: [Normal | Fine | Ultra] · [Wheel | XY Pad] · [Align] */}
         <div className="grid h-[38px] shrink-0 grid-cols-[1.05fr_0.78fr_0.68fr] gap-1">
-          <div className="grid grid-cols-3 gap-0.5 rounded-[5px] border border-[#6b6314]/70 bg-[#0b0a07] p-0.5">
-            {(["normal", "fine", "ultra"] as const).map((mode) => {
-              const active = bothResMatch(mode);
-              const lbl = mode === "fine" ? "Fine" : mode === "ultra" ? "Ultra" : "Normal";
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  disabled={locked}
-                  aria-pressed={active}
-                  onClick={() => ctrl.onChangePrecision(mode, ["Pan", "Tilt"])}
-                  className={`h-full min-w-0 truncate rounded-[3px] border px-0.5 text-[9.5px] leading-none tracking-tight transition-colors ${
-                    locked
-                      ? "cursor-not-allowed border-transparent text-neutral-600"
-                      : active
-                        ? "cursor-pointer border-[#f59e0b]/75 bg-[#3b2506] font-semibold text-[#fde047]"
-                        : "cursor-pointer border-transparent font-medium text-neutral-400 hover:bg-[#1a160c] hover:text-amber-200"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              );
-            })}
+          <div className="grid grid-cols-3 gap-1">
+            <Ma2KeyButton
+              label="Normal"
+              active={bothResMatch("normal")}
+              locked={locked}
+              onPress={() => ctrl.onChangePrecision("normal", ["Pan", "Tilt"])}
+              className="min-h-0 h-full"
+            />
+            <Ma2KeyButton
+              label="Fine"
+              active={bothResMatch("fine")}
+              locked={locked}
+              onPress={() => ctrl.onChangePrecision("fine", ["Pan", "Tilt"])}
+              className="min-h-0 h-full"
+            />
+            <Ma2KeyButton
+              label="Ultra"
+              active={bothResMatch("ultra")}
+              locked={locked}
+              onPress={() => ctrl.onChangePrecision("ultra", ["Pan", "Tilt"])}
+              className="min-h-0 h-full"
+            />
           </div>
           {renderModeSwitch("h-full")}
           {renderAlignButton()}
